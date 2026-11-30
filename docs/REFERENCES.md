@@ -130,6 +130,10 @@ AttributedString 的 [README](https://github.com/lixiang1994/AttributedString/bl
 |---|---|---|---|---|
 | 无 | — | — | — | 截至 G0 没有复制或改写第三方源码 |
 
+## 跑马灯行为参考
+
+`LYGlyphTextMarqueeLabel` 和 `LYGlyphTextGradientMarqueeLabel` 参考了 MarqueeLabel 4.5.3 的单行溢出判断、连续循环和边缘渐隐行为。组件接口、文字渲染与动画生命周期均为独立实现。上游采用 MIT 许可。 [MarqueeLabel 4.5.3](https://github.com/cbpowell/MarqueeLabel/tree/c6b4da400c00dfd5db7a4f6e4915ca531d95fc49) · [上游许可证](https://github.com/cbpowell/MarqueeLabel/blob/c6b4da400c00dfd5db7a4f6e4915ca531d95fc49/LICENSE)
+
 ## 官方 API 资料
 
 - [Core Text](https://developer.apple.com/documentation/coretext)
