@@ -128,6 +128,29 @@ LYGlyphTextView(
 
 H1 宿主测试覆盖 0→320→600→240→320 宽度往返、稳定布局收敛和最多两份布局缓存。两端使用相同文档、配置、有效宽度及 display scale 时，自然高度差不超过一个物理像素。此结论来自宿主行为测试，不代表首／末基线等价或所有系统版本均已验收。
 
+## 渐变与跑马灯标签
+
+三个组件均可作为 UIKit `UILabel` 使用。`LYGlyphTextGradientLabel` 支持静态渐变和颜色流动，可用于单行或多行标题。`LYGlyphTextMarqueeLabel` 在单行文字溢出时连续滚动。`LYGlyphTextGradientMarqueeLabel` 同时支持这两种效果，滚动和颜色动画可独立配置。
+
+```swift
+let label = LYGlyphTextGradientMarqueeLabel()
+label.text = "Midnight Studio — a long title 🌈"
+label.font = .preferredFont(forTextStyle: .headline)
+label.adjustsFontForContentSizeCategory = true
+label.gradientStyle = .init(colors: [.systemPink, .systemPurple])
+label.marqueeConfiguration = .init(pointsPerSecond: 30, repeatSpacing: 16, fadeLength: 8)
+
+// 开启颜色流动
+label.gradientStyle = .init(colors: [.systemPink, .systemPurple], motion: .flowing(duration: 2))
+
+// 在系统开启「减弱动态效果」时停播。默认 false。
+label.respectsReduceMotion = true
+```
+
+让 Auto Layout 或 frame 为跑马灯提供可用宽度。将 `gradientStyle` 设为 `nil` 恢复普通文字颜色，将 `marqueeConfiguration` 设为 `nil` 恢复静态显示。列表可以在显示与离屏回调调用 `resumeMotion()` 和 `pauseMotion()`，并在复用时调用 `prepareForReuse()`。颜色和动画配置的更新复用已有文字遮罩。彩色 Emoji 随文字滚动并保持原色。
+
+Demo 首页的「渐变与跑马灯」提供文字、色板和动画切换及列表复用示例。跑马灯的连续滚动行为参考 MarqueeLabel。见 [参考资料](docs/REFERENCES.md)。
+
 ## 显示环境与无障碍
 
 缺省 `.font` 使用当前环境的动态 body；显式 UIFont（包括已创建的 preferredFont／UIFontMetrics 快照）保持固定。字号变化重新测量并重算附件对齐，图片与 UIView 声明尺寸不额外缩放。语义前景、背景、线色和按下色按当前 trait 解析；RTL 保留原文逻辑映射，图片不额外镜像。

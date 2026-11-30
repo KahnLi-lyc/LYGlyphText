@@ -32,7 +32,7 @@ final class DemoHomeController: UITableViewController {
     }
 
     override func tableView(_: UITableView, numberOfRowsInSection _: Int) -> Int {
-        14
+        16
     }
 
     override func tableView(_: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -40,7 +40,8 @@ final class DemoHomeController: UITableViewController {
         cell.textLabel?.text = [
             "UIKit 示例", "SwiftUI 示例", "UIView 列表复用", "UIKit 样式与垂直对齐", "SwiftUI 样式与垂直对齐",
             "UIKit 文字交互", "SwiftUI 文字交互", "文字交互与列表选择", "UIKit 宿主矩阵", "SwiftUI 宿主矩阵",
-            "UIKit 环境与无障碍", "SwiftUI 环境与无障碍", "固定负载与性能列表", "2.x：截断 token、网络图片、选择拷贝"
+            "UIKit 环境与无障碍", "SwiftUI 环境与无障碍", "固定负载与性能列表", "2.x：截断 token、网络图片、选择拷贝",
+            "渐变与跑马灯", "实时消息基准"
         ][indexPath.row]
         cell.detailTextLabel?.text = "切换文本、宽度，查看富文本自动撑高"
         cell
@@ -58,7 +59,9 @@ final class DemoHomeController: UITableViewController {
                 "openUIKitEnvironment",
                 "openSwiftUIEnvironment",
                 "openPerformance",
-                "openFeatures"
+                "openFeatures",
+                "openTextEffects",
+                "openLiveFeed"
             ][indexPath.row]
         cell.accessoryType = .disclosureIndicator
         return cell
@@ -67,7 +70,16 @@ final class DemoHomeController: UITableViewController {
     override func tableView(_: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         let controller: UIViewController
-        if indexPath.row == 13 {
+        if indexPath.row == 14 {
+            controller = TextEffectsDemoController()
+        } else if indexPath.row == 15 {
+            do {
+                controller = try LiveFeedController()
+            } catch {
+                controller = UIViewController()
+                controller.title = "无法构建实时消息样例"
+            }
+        } else if indexPath.row == 13 {
             controller = FeatureDemoController()
         } else if indexPath.row == 12 {
             do {
