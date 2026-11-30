@@ -565,10 +565,10 @@ final class ResolvedText {
             )
             // 只求尺寸时不生成源几何、装饰、动作索引与按下绘制计划；尺寸与完整布局完全相同。
             guard displayData else { return LYGlyphTextLayout(size: size, lines: visible.lines, traits: traits) }
+            let placements = visiblePlacements(in: visible.lines)
             return LYGlyphTextLayout(
                 size: size,
-                lines: visible.lines, attachments: visibleAttachments(in: visible.lines),
-                viewAttachments: visibleViewAttachments(in: visible.lines),
+                lines: visible.lines, attachments: placements.images, viewAttachments: placements.views,
                 decorations: TextDecorations(source: document?.string ?? "", styles: decorationStyles, scale: scale),
                 traits: traits, source: document?.string ?? "", actions: document?.actions ?? [],
                 truncationToken: visible.token, backgroundStyles: backgroundStyles, observe: observe
@@ -579,10 +579,10 @@ final class ResolvedText {
             height: pixelCeil(frame.contentHeight + vertical)
         )
         guard displayData else { return LYGlyphTextLayout(size: size, lines: lines, traits: traits) }
+        let placements = visiblePlacements(in: lines)
         return LYGlyphTextLayout(
             size: size,
-            lines: lines, attachments: visibleAttachments(in: lines),
-            viewAttachments: visibleViewAttachments(in: lines),
+            lines: lines, attachments: placements.images, viewAttachments: placements.views,
             decorations: TextDecorations(source: document?.string ?? "", styles: decorationStyles, scale: scale),
             traits: traits, source: document?.string ?? "", actions: document?.actions ?? [],
             backgroundStyles: backgroundStyles, observe: observe
@@ -598,32 +598,27 @@ final class ResolvedText {
         return LayoutNumber.add(LayoutNumber.add(ascent, descent) ?? 0, leading) ?? 0
     }
 
-    private func visibleAttachments(in lines: [LYGlyphTextLayout.Line]) -> [LYGlyphTextLayout.Attachment] {
-        visibleAttachmentRects(in: lines).compactMap { location, rect in
-            attachments[location].map { .init(attachment: $0, sourceLocation: location, rect: rect) }
-        }
-    }
-
-    private func visibleViewAttachments(in lines: [LYGlyphTextLayout.Line]) -> [LYGlyphTextLayout.ViewAttachment] {
-        visibleAttachmentRects(in: lines).compactMap { location, rect in
-            viewAttachments[location].map { .init(attachment: $0, sourceLocation: location, rect: rect) }
-        }
-    }
-
-    /// 两种附件消费同一最终 run 几何，包含 RTL、截断映射和占位字符字体度量。
-    private func visibleAttachmentRects(in lines: [LYGlyphTextLayout.Line]) -> [(Int, CGRect)] {
-        lines.flatMap { line in
-            (CTLineGetGlyphRuns(line.text) as! [CTRun]).compactMap { run in
+    /// 在最终行上一次定位两类附件，沿用截断、RTL 和占位符度量。
+    private func visiblePlacements(
+        in lines: [LYGlyphTextLayout.Line]
+    ) -> (images: [LYGlyphTextLayout.Attachment], views: [LYGlyphTextLayout.ViewAttachment]) {
+        guard !attachments.isEmpty || !viewAttachments.isEmpty else { return ([], []) }
+        var images: [LYGlyphTextLayout.Attachment] = []
+        var views: [LYGlyphTextLayout.ViewAttachment] = []
+        for line in lines {
+            for run in CTLineGetGlyphRuns(line.text) as! [CTRun] {
                 let attributes = CTRunGetAttributes(run) as NSDictionary
                 guard let location = attributes[AttachmentMetrics.locationKey] as? Int,
-                      let size = attachments[location]?.size ?? viewAttachments[location]?.size,
                       CTRunGetGlyphCount(run) > 0,
                       line.visibleSourceRanges.contains(where: { NSLocationInRange(location, $0) })
-                else { return nil }
+                else { continue }
+                let image = attachments[location]
+                let view = viewAttachments[location]
+                guard let size = image?.size ?? view?.size else { continue }
                 let runRange = CTRunGetStringRange(run)
                 guard runRange.location + line.sourceOffset(forLineLocation: runRange.location) == location,
                       line.truncationTokenRange.map({ !NSLocationInRange(runRange.location, $0) }) ?? true
-                else { return nil }
+                else { continue }
                 var position = CGPoint.zero
                 CTRunGetPositions(run, CFRange(location: 0, length: 1), &position)
                 let delegate = attributes[kCTRunDelegateAttributeName] as! CTRunDelegate
@@ -634,10 +629,16 @@ final class ResolvedText {
                 let y = line.baseline.y - position.y - metrics.bottom - size.height
                 guard LayoutNumber.isSafe(x), LayoutNumber.isSafe(y), LayoutNumber.isSafe(size.width),
                       LayoutNumber.isSafe(size.height), LayoutNumber.isSafe(x + size.width),
-                      LayoutNumber.isSafe(y + size.height) else { return nil }
-                return (location, CGRect(x: x, y: y, width: size.width, height: size.height))
+                      LayoutNumber.isSafe(y + size.height) else { continue }
+                let rect = CGRect(x: x, y: y, width: size.width, height: size.height)
+                if let image {
+                    images.append(.init(attachment: image, sourceLocation: location, rect: rect))
+                } else if let view {
+                    views.append(.init(attachment: view, sourceLocation: location, rect: rect))
+                }
             }
         }
+        return (images, views)
     }
 
     private func truncatedLines(

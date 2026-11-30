@@ -77,7 +77,9 @@ def verify(root, mode, udid):
         raise VerificationFailure(f"XcodeGen version mismatch: expected {XCODEGEN_VERSION}, got {version}")
     simulator = validate_simulator(root, udid) if mode == "test" else None
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    evidence = root / ".build" / "verification" / f"{stamp}-{os.getpid()}-{mode}"
+    evidence_root = Path(os.environ.get("CODEX_EVIDENCE_DIR", root / ".build" / "verification"))
+    cache_root = Path(os.environ.get("CODEX_CACHE_DIR", root / ".build"))
+    evidence = evidence_root / f"{stamp}-{os.getpid()}-{mode}"
     evidence.mkdir(parents=True)
     metadata = {
         "mode": mode,
@@ -90,11 +92,14 @@ def verify(root, mode, udid):
     demo = root / "Examples" / "LYGlyphTextDemo"
     run_logged(["xcodegen", "generate", "--spec", str(demo / "project.yml")], root, evidence / "generate.log")
     common = ["SWIFT_VERSION=6", "CODE_SIGNING_ALLOWED=NO"]
-    derived = root / ".build" / "DemoDerivedData"
+    dependencies = os.environ.get("CODEX_DEPENDENCIES_DIR")
+    if dependencies:
+        common.extend(["-clonedSourcePackagesDirPath", dependencies])
+    derived = cache_root / "DemoDerivedData"
     if mode == "build":
         run_logged([
             "xcodebuild", "-scheme", "LYGlyphText", "-destination", "generic/platform=iOS Simulator",
-            "-derivedDataPath", str(root / ".build" / "PackageDerivedData"), "build", *common,
+            "-derivedDataPath", str(cache_root / "PackageDerivedData"), "build", *common,
         ], root, evidence / "package-build.log")
         run_logged([
             "xcodebuild", "-project", str(demo / "LYGlyphTextDemo.xcodeproj"), "-scheme", "LYGlyphTextDemo",

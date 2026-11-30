@@ -12,7 +12,9 @@ final class DemoSceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: windowScene)
         do {
-            if ProcessInfo.processInfo.arguments.contains("--feed-profile") {
+            if ProcessInfo.processInfo.arguments.contains("--live-feed-profile") {
+                window.rootViewController = try UINavigationController(rootViewController: LiveFeedController())
+            } else if ProcessInfo.processInfo.arguments.contains("--feed-profile") {
                 window.rootViewController = try UINavigationController(
                     rootViewController: FeedPerformanceController(profile: true)
                 )
