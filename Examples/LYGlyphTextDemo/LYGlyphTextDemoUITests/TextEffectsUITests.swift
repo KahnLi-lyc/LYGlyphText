@@ -23,6 +23,14 @@ final class TextEffectsUITests: XCTestCase {
         samples.buttons["短文本"].tap()
         XCTAssertTrue(motion.buttons["流动"].isSelected)
         XCTAssertTrue(palette.buttons["暖色"].isSelected)
+        samples.buttons["Emoji"].tap()
+        let emoji = app.staticTexts.matching(identifier: "gradientPreview").firstMatch
+        XCTAssertTrue(emoji.waitForExistence(timeout: 5))
+        XCTAssertTrue(emoji.label.contains("👨‍👩‍👧‍👦 👍🏽 🇸🇬 ❤️"))
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "Gradient-and-Emoji"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
         app.tables["textEffectsPreviews"].swipeUp()
         XCTAssertTrue(app.navigationBars["渐变与跑马灯"].exists)
     }

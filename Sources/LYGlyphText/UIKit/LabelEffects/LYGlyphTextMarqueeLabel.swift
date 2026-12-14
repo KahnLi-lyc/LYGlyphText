@@ -32,23 +32,23 @@ public final class LYGlyphTextMarqueeLabel: UILabel {
     }
 
     override public var text: String? {
-        didSet { if oldValue != text { setNeedsLayout() } }
+        didSet { effects.invalidateText(self) }
     }
 
     override public var attributedText: NSAttributedString? {
-        didSet { if oldValue != attributedText { setNeedsLayout() } }
+        didSet { effects.invalidateText(self) }
     }
 
     override public var font: UIFont! {
-        didSet { if oldValue != font { setNeedsLayout() } }
+        didSet { if oldValue != font { effects.invalidateText(self) } }
     }
 
     override public var textColor: UIColor! {
-        didSet { if oldValue != textColor { setNeedsLayout() } }
+        didSet { if oldValue != textColor { effects.invalidateText(self) } }
     }
 
     override public var textAlignment: NSTextAlignment {
-        didSet { if oldValue != textAlignment { setNeedsLayout() } }
+        didSet { if oldValue != textAlignment { effects.invalidateText(self) } }
     }
 
     override public var numberOfLines: Int {
@@ -63,20 +63,36 @@ public final class LYGlyphTextMarqueeLabel: UILabel {
         didSet { if oldValue != adjustsFontSizeToFitWidth { setNeedsLayout() } }
     }
 
+    override public var minimumScaleFactor: CGFloat {
+        didSet { if oldValue != minimumScaleFactor { setNeedsLayout() } }
+    }
+
+    override public var baselineAdjustment: UIBaselineAdjustment {
+        didSet { if oldValue != baselineAdjustment { setNeedsLayout() } }
+    }
+
+    override public var allowsDefaultTighteningForTruncation: Bool {
+        didSet { if oldValue != allowsDefaultTighteningForTruncation { setNeedsLayout() } }
+    }
+
+    override public var contentMode: UIView.ContentMode {
+        didSet { if oldValue != contentMode { setNeedsLayout() } }
+    }
+
     override public var isHidden: Bool {
-        didSet { if oldValue != isHidden { setNeedsLayout() } }
+        didSet { if oldValue != isHidden { effects.visibilityChanged(self) } }
     }
 
     override public var semanticContentAttribute: UISemanticContentAttribute {
-        didSet { if oldValue != semanticContentAttribute { setNeedsLayout() } }
+        didSet { if oldValue != semanticContentAttribute { effects.invalidateText(self) } }
     }
 
-    /// 暂停当前动效，保留展示样式。
+    /// 冻结当前动效及其播放进度。
     public func pauseMotion() {
         effects.pause(self)
     }
 
-    /// 恢复当前样式允许的动效。
+    /// 从暂停的位置继续当前样式允许的动效。
     public func resumeMotion() {
         effects.resume(self)
     }
@@ -102,7 +118,7 @@ public final class LYGlyphTextMarqueeLabel: UILabel {
         super.layoutSubviews()
         effects.update(
             label: self, gradient: nil, marquee: marqueeConfiguration,
-            allowsMotion: effects.mayAnimate(self, respectsReduceMotion: respectsReduceMotion)
+            motion: effects.motionState(for: self, respectsReduceMotion: respectsReduceMotion)
         )
     }
 

@@ -11,7 +11,7 @@ final class TextEffectsDemoController: UIViewController, UITableViewDataSource, 
     private let examples = [
         "Moonlight",
         "Midnight Studio — an intentionally long display name",
-        "流动文字与彩色 Emoji 🌈👩🏽‍🚀",
+        "中英 Emoji 👨‍👩‍👧‍👦 👍🏽 🇸🇬 ❤️",
         "أهلاً وسهلاً في استوديو النص المتحرك الطويل"
     ]
     private let palettes: [[UIColor]] = [

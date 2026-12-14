@@ -18,7 +18,7 @@ final class TextEffectLabelTests: XCTestCase {
         let text = "أهلاً وسهلاً في استوديو النص المتحرك الطويل"
         label.text = text
         label.semanticContentAttribute = .forceRightToLeft
-        label.effects.update(label: label, gradient: nil, marquee: .init(), allowsMotion: true)
+        label.effects.update(label: label, gradient: nil, marquee: .init(), motion: .running)
         XCTAssertLessThan(label.effects.replicator.instanceTransform.m41, 0)
         XCTAssertEqual(label.accessibilityLabel, text)
         label.prepareForReuse()
@@ -34,14 +34,14 @@ final class TextEffectLabelTests: XCTestCase {
         XCTAssertEqual(label.effects.rasterBuildCount, 1)
         XCTAssertNotNil(label.effects.gradientLayer.mask?.contents)
         XCTAssertEqual(label.effects.content.sublayers?.compactMap(\.contents).count, 1)
-        XCTAssertNil(label.effects.gradientLayer.animation(forKey: "colors"))
+        XCTAssertNil(label.effects.gradientLayer.animation(forKey: GradientAnimation.key))
         label.gradientStyle = .init(colors: [.systemBlue, .systemGreen], motion: .flowing(duration: 2))
         label.layoutIfNeeded()
         XCTAssertEqual(label.effects.rasterBuildCount, 1)
         label.gradientStyle = .init(colors: [.systemBlue, .systemGreen])
         label.layoutIfNeeded()
         XCTAssertEqual(label.effects.rasterBuildCount, 1)
-        XCTAssertNil(label.effects.gradientLayer.animation(forKey: "colors"))
+        XCTAssertNil(label.effects.gradientLayer.animation(forKey: GradientAnimation.key))
         label.prepareForReuse()
         XCTAssertNil(label.text)
         XCTAssertNil(label.gradientStyle)
@@ -50,14 +50,14 @@ final class TextEffectLabelTests: XCTestCase {
     func testMarqueeUsesOneRasterForBothCopies() {
         let label = LYGlyphTextMarqueeLabel(frame: CGRect(x: 0, y: 0, width: 110, height: 36))
         label.text = "A long label to measure continuous scrolling"
-        label.effects.update(label: label, gradient: nil, marquee: .init(), allowsMotion: true)
+        label.effects.update(label: label, gradient: nil, marquee: .init(), motion: .running)
         XCTAssertEqual(label.effects.replicator.instanceCount, 2)
         XCTAssertEqual(label.effects.rasterBuildCount, 1)
         XCTAssertNotNil(label.effects.content.animation(forKey: "position.x"))
-        label.effects.update(label: label, gradient: nil, marquee: .init(), allowsMotion: true)
+        label.effects.update(label: label, gradient: nil, marquee: .init(), motion: .running)
         XCTAssertEqual(label.effects.rasterBuildCount, 1)
         label.text = "Short"
-        label.effects.update(label: label, gradient: nil, marquee: .init(), allowsMotion: true)
+        label.effects.update(label: label, gradient: nil, marquee: .init(), motion: .running)
         XCTAssertEqual(label.effects.replicator.instanceCount, 1)
         XCTAssertNil(label.effects.content.animation(forKey: "position.x"))
     }
@@ -67,22 +67,219 @@ final class TextEffectLabelTests: XCTestCase {
         label.text = "A long label"
         label.gradientStyle = .init(colors: [.systemRed, .systemBlue])
         label.adjustsFontSizeToFitWidth = true
-        label.effects.update(label: label, gradient: label.gradientStyle, marquee: nil, allowsMotion: true)
+        label.effects.update(label: label, gradient: label.gradientStyle, marquee: nil, motion: .running)
         XCTAssertFalse(label.effects.isRendering)
+    }
+
+    func testVerticalModesInvalidateRasterAndMoveTheActualGlyphs() throws {
+        let label = LYGlyphTextGradientLabel(frame: CGRect(x: 0, y: 0, width: 180, height: 120))
+        label.font = .systemFont(ofSize: 28)
+        label.text = "Top"
+        label.gradientStyle = .init(colors: [.red, .blue])
+
+        var minimumRows: [Int] = []
+        for mode in [UIView.ContentMode.top, .left, .bottom] {
+            label.contentMode = mode
+            label.layoutIfNeeded()
+            let contents = try XCTUnwrap(label.effects.gradientLayer.mask?.contents)
+            guard CFGetTypeID(contents as CFTypeRef) == CGImage.typeID else {
+                XCTFail("Expected a Core Graphics image in the mask layer")
+                return
+            }
+            // swiftformat:disable:next noForceUnwrapInTests
+            let mask = contents as! CGImage
+            try minimumRows.append(XCTUnwrap(nontransparentRows(in: mask).first))
+        }
+        XCTAssertLessThan(minimumRows[0], minimumRows[1])
+        XCTAssertLessThan(minimumRows[1], minimumRows[2])
+        XCTAssertEqual(label.effects.rasterBuildCount, 3)
+        XCTAssertEqual(label.effects.inputBuildCount, 1)
+    }
+
+    func testSizingAndTighteningReturnToUIKitAndRestoreTheEffect() {
+        let label = LYGlyphTextGradientLabel(frame: CGRect(x: 0, y: 0, width: 80, height: 36))
+        label.lineBreakMode = .byTruncatingTail
+        label.text = "A long display title"
+        label.gradientStyle = .init(colors: [.red, .blue])
+        label.layoutIfNeeded()
+        XCTAssertTrue(label.effects.isRendering)
+
+        label.allowsDefaultTighteningForTruncation = true
+        label.layoutIfNeeded()
+        XCTAssertFalse(label.effects.isRendering)
+        label.text = "Fit"
+        label.layoutIfNeeded()
+        XCTAssertTrue(label.effects.isRendering)
+
+        label.minimumScaleFactor = 0.6
+        label.baselineAdjustment = .alignCenters
+        label.layoutIfNeeded()
+        XCTAssertFalse(label.effects.isRendering)
+        label.minimumScaleFactor = 0
+        label.layoutIfNeeded()
+        XCTAssertTrue(label.effects.isRendering)
+    }
+
+    func testRTLResizeChangesTheAnimationOriginWithoutRebuildingText() throws {
+        let label = LYGlyphTextMarqueeLabel(frame: CGRect(x: 0, y: 0, width: 95, height: 36))
+        label.semanticContentAttribute = .forceRightToLeft
+        label.text = "عنوان طويل لشريط متحرك"
+        func update() throws -> CABasicAnimation {
+            label.effects.update(label: label, gradient: nil, marquee: label.marqueeConfiguration, motion: .running)
+            return try XCTUnwrap(label.effects.content.animation(forKey: "position.x") as? CABasicAnimation)
+        }
+        let before = try update()
+        label.bounds.size.width += 20
+        let after = try update()
+        let from = try XCTUnwrap(after.fromValue as? CGFloat)
+        let to = try XCTUnwrap(after.toValue as? CGFloat)
+        XCTAssertEqual(from - (before.fromValue as? CGFloat ?? .infinity), 20, accuracy: 0.001)
+        XCTAssertGreaterThan(to, from)
+        XCTAssertEqual(label.effects.rasterBuildCount, 1)
+        XCTAssertEqual(label.effects.inputBuildCount, 1)
+    }
+
+    func testLongTextUpdatesOnlyOnInvalidationAndEmptyPaletteUsesUILabel() {
+        let label = LYGlyphTextGradientLabel(frame: CGRect(x: 0, y: 0, width: 260, height: 36))
+        label.text = String(repeating: "A long title ", count: 100)
+        label.gradientStyle = .init(colors: [.red, .blue])
+        for _ in 0 ..< 5 {
+            label.setNeedsLayout()
+            label.layoutIfNeeded()
+        }
+        XCTAssertEqual(label.effects.inputBuildCount, 1)
+        XCTAssertEqual(label.effects.rasterBuildCount, 1)
+        label.text = "Different title"
+        label.layoutIfNeeded()
+        XCTAssertEqual(label.effects.inputBuildCount, 2)
+        XCTAssertEqual(label.effects.rasterBuildCount, 2)
+        label.gradientStyle = .init(colors: [], locations: [], motion: .flowing(duration: 2))
+        label.layoutIfNeeded()
+        XCTAssertFalse(label.effects.isRendering)
+        XCTAssertNil(label.gradientStyle?.locations)
+        XCTAssertEqual(label.gradientStyle?.motion, .static)
+    }
+
+    func testPauseAndResumeKeepBothCoreAnimationTimelines() throws {
+        let label = LYGlyphTextGradientMarqueeLabel(frame: CGRect(x: 0, y: 0, width: 100, height: 36))
+        label.text = "A title long enough to scroll"
+        let style = LYGlyphTextGradientStyle(colors: [.red, .blue], motion: .flowing(duration: 2))
+        func update(_ motion: LabelEffects.MotionState) {
+            label.effects.update(label: label, gradient: style, marquee: label.marqueeConfiguration, motion: motion)
+        }
+        update(.running)
+        let moving = try XCTUnwrap(label.effects.content.animation(forKey: "position.x"))
+        let flowing = try XCTUnwrap(label.effects.gradientLayer.animation(forKey: GradientAnimation.key))
+        label.pauseMotion()
+        let frozen = label.effects.content.timeOffset
+        XCTAssertGreaterThan(frozen, 0)
+        update(.paused)
+        XCTAssertEqual(label.effects.content.speed, 0)
+        XCTAssertEqual(label.effects.content.timeOffset, frozen)
+        label.resumeMotion()
+        update(.running)
+        XCTAssertEqual(label.effects.content.speed, 1)
+        XCTAssertEqual(label.effects.content.timeOffset, 0)
+        XCTAssertEqual(label.effects.content.convertTime(CACurrentMediaTime(), from: nil), frozen, accuracy: 0.1)
+        XCTAssertEqual(label.effects.content.animation(forKey: "position.x")?.beginTime, moving.beginTime)
+        XCTAssertEqual(
+            label.effects.gradientLayer.animation(forKey: GradientAnimation.key)?.beginTime,
+            flowing.beginTime
+        )
+
+        update(.disabled)
+        XCTAssertNil(label.effects.content.animation(forKey: "position.x"))
+        XCTAssertNil(label.effects.gradientLayer.animation(forKey: GradientAnimation.key))
+        XCTAssertEqual(label.effects.replicator.instanceCount, 1)
+        XCTAssertNotNil(label.effects.gradientLayer.mask?.contents)
+        XCTAssertEqual(label.effects.gradientLayer.colors?.count, 2)
+    }
+
+    func testGradientTranslatesAcrossOneMatchingPalettePeriod() throws {
+        let label = LYGlyphTextGradientLabel(frame: CGRect(x: 0, y: 0, width: 130, height: 36))
+        label.text = "Gradient"
+        let style = LYGlyphTextGradientStyle(
+            colors: [.red, .green, .blue],
+            locations: [0.1, 0.3, 0.8],
+            motion: .flowing(duration: 2)
+        )
+        label.effects.update(label: label, gradient: style, marquee: nil, motion: .running)
+        let layer = label.effects.gradientLayer
+        let group = try XCTUnwrap(layer.animation(forKey: GradientAnimation.key) as? CAAnimationGroup)
+        let start = try XCTUnwrap(group.animations?.first as? CAKeyframeAnimation)
+        XCTAssertEqual(start.keyTimes, [0, 1])
+        XCTAssertEqual(start.calculationMode, .linear)
+        XCTAssertEqual((start.values as? [NSValue])?.map(\.cgPointValue.x), [-2, 0])
+        let colors = try XCTUnwrap(layer.colors as? [CGColor])
+        let locations = try XCTUnwrap(layer.locations?.map(\.doubleValue))
+        for (index, position) in locations.enumerated() where position > 2.0 / 3 {
+            let repeated = try XCTUnwrap(locations.firstIndex { abs($0 - (position - 2.0 / 3)) < 0.0001 })
+            XCTAssertEqual(colors[index], colors[repeated])
+        }
+    }
+
+    func testInsetGradientAxisCoversBothEdgesAtTheStartAndEndOfItsCycle() throws {
+        let label = LYGlyphTextGradientLabel(frame: CGRect(x: 0, y: 0, width: 240, height: 36))
+        label.text = "Wide title with an inset gradient"
+        let style = LYGlyphTextGradientStyle(
+            colors: [.red, .blue], startPoint: CGPoint(x: 0.25, y: 0.5), endPoint: CGPoint(x: 0.75, y: 0.5),
+            motion: .flowing(duration: 2)
+        )
+        label.effects.update(label: label, gradient: style, marquee: nil, motion: .running)
+        let layer = label.effects.gradientLayer
+        let group = try XCTUnwrap(layer.animation(forKey: GradientAnimation.key) as? CAAnimationGroup)
+        let endpoints = try XCTUnwrap(group.animations as? [CAKeyframeAnimation])
+        let starts = try XCTUnwrap(endpoints[0].values as? [NSValue]).map(\.cgPointValue.x)
+        let ends = try XCTUnwrap(endpoints[1].values as? [NSValue]).map(\.cgPointValue.x)
+        XCTAssertLessThanOrEqual(starts[1], 0)
+        XCTAssertGreaterThanOrEqual(ends[0], 1)
+        XCTAssertEqual(starts[1] - starts[0], 1, accuracy: 0.001)
+        XCTAssertEqual(ends[1] - ends[0], 1, accuracy: 0.001)
+    }
+
+    func testWindowDetachFreezesAndReuseClearsLayerState() {
+        let label = LYGlyphTextGradientMarqueeLabel(frame: CGRect(x: 0, y: 0, width: 110, height: 36))
+        let host = UIWindow(frame: CGRect(x: 0, y: 0, width: 220, height: 120))
+        host.addSubview(label)
+        label.respectsReduceMotion = false
+        label.text = "A display title long enough to scroll"
+        label.gradientStyle = .init(colors: [.red, .blue], motion: .flowing(duration: 2))
+        label.layoutIfNeeded()
+        let key = "position.x"
+        let start = label.effects.content.animation(forKey: key)?.beginTime
+        XCTAssertNotNil(start)
+        label.removeFromSuperview()
+        XCTAssertEqual(label.effects.content.speed, 0)
+        host.addSubview(label)
+        label.layoutIfNeeded()
+        XCTAssertEqual(label.effects.content.speed, 1)
+        XCTAssertEqual(label.effects.content.animation(forKey: key)?.beginTime, start)
+        label.prepareForReuse()
+        XCTAssertEqual(label.effects.content.beginTime, 0)
+        XCTAssertEqual(label.effects.content.timeOffset, 0)
+        XCTAssertNil(label.effects.content.animation(forKey: key))
+        XCTAssertTrue(label.respectsReduceMotion)
+    }
+
+    private func nontransparentRows(in image: CGImage) throws -> [Int] {
+        let pixels = try EffectPixels(image)
+        return (0 ..< pixels.height).filter { y in
+            (0 ..< pixels.width).contains { pixels.isVisible(x: $0, y: y) }
+        }
     }
 
     func testCombinedMotionCanBeConfiguredIndependently() {
         let label = LYGlyphTextGradientMarqueeLabel(frame: CGRect(x: 0, y: 0, width: 110, height: 36))
         label.text = "A long label with two motion effects 👋"
         let flowing = LYGlyphTextGradientStyle(colors: [.systemRed, .systemBlue], motion: .flowing(duration: 2))
-        label.effects.update(label: label, gradient: flowing, marquee: .init(), allowsMotion: true)
+        label.effects.update(label: label, gradient: flowing, marquee: .init(), motion: .running)
         XCTAssertNotNil(label.effects.content.animation(forKey: "position.x"))
-        XCTAssertNotNil(label.effects.gradientLayer.animation(forKey: "colors"))
-        label.effects.update(label: label, gradient: flowing, marquee: nil, allowsMotion: true)
+        XCTAssertNotNil(label.effects.gradientLayer.animation(forKey: GradientAnimation.key))
+        label.effects.update(label: label, gradient: flowing, marquee: nil, motion: .running)
         XCTAssertNil(label.effects.content.animation(forKey: "position.x"))
-        XCTAssertNotNil(label.effects.gradientLayer.animation(forKey: "colors"))
-        label.effects.update(label: label, gradient: flowing, marquee: .init(), allowsMotion: false)
+        XCTAssertNotNil(label.effects.gradientLayer.animation(forKey: GradientAnimation.key))
+        label.effects.update(label: label, gradient: flowing, marquee: .init(), motion: .disabled)
         XCTAssertNil(label.effects.content.animation(forKey: "position.x"))
-        XCTAssertNil(label.effects.gradientLayer.animation(forKey: "colors"))
+        XCTAssertNil(label.effects.gradientLayer.animation(forKey: GradientAnimation.key))
     }
 }

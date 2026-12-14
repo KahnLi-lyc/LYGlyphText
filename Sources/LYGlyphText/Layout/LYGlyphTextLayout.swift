@@ -69,6 +69,7 @@ struct LYGlyphTextLayout {
     let preparedDecorations: TextDecorations.Prepared?
     let preparedDrawing: PressedTextDrawing
     let truncationToken: TruncationToken?
+    let didTruncate: Bool
     /// 文档级圆角背景／边框，已按行合并并解析颜色；坐标相对文本容器原点。
     let backgroundShapes: [BackgroundShape]
 
@@ -97,11 +98,12 @@ struct LYGlyphTextLayout {
     init(
         size: CGSize, lines: [Line], attachments: [Attachment] = [], viewAttachments: [ViewAttachment] = [],
         decorations: TextDecorations? = nil, traits: UITraitCollection = .current, source: String? = nil,
-        actions: [LYGlyphTextAction] = [], truncationToken: TruncationToken? = nil,
+        actions: [LYGlyphTextAction] = [], truncationToken: TruncationToken? = nil, didTruncate: Bool = false,
         backgroundStyles: [(range: NSRange, style: LYGlyphTextBackgroundStyle)] = [],
         observe: (TextDecorations.PreparationEvent) -> Void = { _ in }
     ) {
         self.truncationToken = truncationToken
+        self.didTruncate = didTruncate
         self.viewAttachments = viewAttachments
         self.size = size
         self.lines = lines
@@ -175,10 +177,7 @@ struct LYGlyphTextLayout {
     ) {
         observe(.drawCachedContent)
         context.saveGState()
-        preparedDrawing.drawBackgrounds(in: context, pressed: pressedActionIndex)
-        for shape in backgroundShapes {
-            Self.draw(shape, in: context)
-        }
+        drawBackgrounds(in: context, pressedActionIndex: pressedActionIndex)
         var tokenColor: CGColor?
         if let pressedActionIndex, actionIndex.indices.contains(pressedActionIndex) {
             if let color = roundedPressedBackgrounds[pressedActionIndex] {
@@ -218,6 +217,13 @@ struct LYGlyphTextLayout {
             image.image.draw(in: image.rect)
         }
         UIGraphicsPopContext()
+    }
+
+    func drawBackgrounds(in context: CGContext, pressedActionIndex: Int? = nil) {
+        preparedDrawing.drawBackgrounds(in: context, pressed: pressedActionIndex)
+        for shape in backgroundShapes {
+            Self.draw(shape, in: context)
+        }
     }
 
     /// 相邻且样式相等的范围先合并，再按最终行取可见片段并集；隐藏和截断的原文没有片段。
@@ -564,14 +570,16 @@ final class ResolvedText {
                 height: pixelCeil(visible.height + vertical)
             )
             // 只求尺寸时不生成源几何、装饰、动作索引与按下绘制计划；尺寸与完整布局完全相同。
-            guard displayData else { return LYGlyphTextLayout(size: size, lines: visible.lines, traits: traits) }
+            guard displayData else {
+                return LYGlyphTextLayout(size: size, lines: visible.lines, traits: traits, didTruncate: true)
+            }
             let placements = visiblePlacements(in: visible.lines)
             return LYGlyphTextLayout(
                 size: size,
                 lines: visible.lines, attachments: placements.images, viewAttachments: placements.views,
                 decorations: TextDecorations(source: document?.string ?? "", styles: decorationStyles, scale: scale),
                 traits: traits, source: document?.string ?? "", actions: document?.actions ?? [],
-                truncationToken: visible.token, backgroundStyles: backgroundStyles, observe: observe
+                truncationToken: visible.token, didTruncate: true, backgroundStyles: backgroundStyles, observe: observe
             )
         }
         let size = CGSize(

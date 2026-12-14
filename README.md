@@ -147,7 +147,17 @@ label.gradientStyle = .init(colors: [.systemPink, .systemPurple], motion: .flowi
 label.respectsReduceMotion = true
 ```
 
-让 Auto Layout 或 frame 为跑马灯提供可用宽度。将 `gradientStyle` 设为 `nil` 恢复普通文字颜色，将 `marqueeConfiguration` 设为 `nil` 恢复静态显示。列表可以在显示与离屏回调调用 `resumeMotion()` 和 `pauseMotion()`，并在复用时调用 `prepareForReuse()`。颜色和动画配置的更新复用已有文字遮罩。彩色 Emoji 随文字滚动并保持原色。设置 `adjustsFontSizeToFitWidth` 后，组件回退到 UILabel 的系统绘制路径，不执行渐变和跑马灯位图效果。
+让 Auto Layout 或 frame 为跑马灯提供可用宽度。将 `gradientStyle` 设为 `nil` 或传入空色板可恢复普通文字颜色，单色配色使用静态纯色。将 `marqueeConfiguration` 设为 `nil` 可恢复静态显示。`.flowing(duration:)` 沿渐变轴平移色板，使用镜像配色连接相邻周期。暂停时保留渐变和滚动进度，列表可以在离屏和重新显示时调用 `pauseMotion()` 和 `resumeMotion()`，并在复用时调用 `prepareForReuse()`。系统要求减弱动态效果时保留静态内容，恢复播放时开始新的周期。
+
+效果绘制按 `contentMode` 纵向对齐，`.top`、`.topLeft`、`.topRight` 靠上，底部三种模式靠下，其余模式居中。横向排版遵循文字和段落对齐，跑马灯溢出时从界面阅读方向的起点展示。开启 `adjustsFontSizeToFitWidth` 或在单行标签设置正的 `minimumScaleFactor` 时使用 UILabel 绘制，由 UIKit 决定缩放及 `baselineAdjustment`。需要裁切或启用了紧缩的静态截断同样交给 UILabel。
+
+| 属性 | 效果绘制 |
+| --- | --- |
+| 字体、字距、基线偏移、连字、段落 | 使用 Core Text 排版，静态标签保留段落对齐 |
+| 前景色、描边、阴影 | 普通跑马灯保留原色，渐变模式用渐变填充普通字形、描边和阴影的透明度遮罩 |
+| 背景色、下划线、删除线 | 保留指定颜色，未指定线色时继承原前景色 |
+| 彩色 Emoji | 保留系统字形原色，与普通文字一起排版和滚动 |
+| 自定义或未识别的属性 | 忽略，含标准附件的输入回退到 UILabel |
 
 Demo 首页的「渐变与跑马灯」提供文字、色板和动画切换及列表复用示例。跑马灯的连续滚动行为参考 MarqueeLabel。见 [参考资料](docs/REFERENCES.md)。
 

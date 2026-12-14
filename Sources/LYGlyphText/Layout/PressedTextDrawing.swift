@@ -404,6 +404,13 @@ struct PressedTextDrawing {
         shadow: ResolvedShadow?,
         observe: (TextDecorations.PreparationEvent) -> Void
     ) {
+        Self.drawRun(run, range: range, baseline: baseline, in: context, color: color, shadow: shadow, observe: observe)
+    }
+
+    static func drawRun(
+        _ run: CTRun, range: CFRange, baseline: CGPoint, in context: CGContext,
+        color: CGColor, shadow: ResolvedShadow?, observe: (TextDecorations.PreparationEvent) -> Void = { _ in }
+    ) {
         context.saveGState()
         if let shadow {
             // 阴影偏移位于设备基准空间，不受文本翻转矩阵影响；UIKit 上下文中正 height 向下。
