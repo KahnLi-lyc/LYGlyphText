@@ -4,10 +4,10 @@ import XCTest
 
 @MainActor
 final class TextEffectLabelTests: XCTestCase {
-    func testReduceMotionIsOptInOnAllLabels() {
-        XCTAssertFalse(LYGlyphTextGradientLabel().respectsReduceMotion)
-        XCTAssertFalse(LYGlyphTextMarqueeLabel().respectsReduceMotion)
-        XCTAssertFalse(LYGlyphTextGradientMarqueeLabel().respectsReduceMotion)
+    func testReduceMotionIsRespectedByDefaultOnAllLabels() {
+        XCTAssertTrue(LYGlyphTextGradientLabel().respectsReduceMotion)
+        XCTAssertTrue(LYGlyphTextMarqueeLabel().respectsReduceMotion)
+        XCTAssertTrue(LYGlyphTextGradientMarqueeLabel().respectsReduceMotion)
         XCTAssertTrue(LabelEffects.allowsSystemMotion(respectsReduceMotion: false, systemReduceMotion: true))
         XCTAssertFalse(LabelEffects.allowsSystemMotion(respectsReduceMotion: true, systemReduceMotion: true))
         XCTAssertTrue(LabelEffects.allowsSystemMotion(respectsReduceMotion: true, systemReduceMotion: false))
@@ -60,6 +60,15 @@ final class TextEffectLabelTests: XCTestCase {
         label.effects.update(label: label, gradient: nil, marquee: .init(), allowsMotion: true)
         XCTAssertEqual(label.effects.replicator.instanceCount, 1)
         XCTAssertNil(label.effects.content.animation(forKey: "position.x"))
+    }
+
+    func testFontSizeAdjustmentFallsBackToUILabelDrawing() {
+        let label = LYGlyphTextGradientLabel(frame: CGRect(x: 0, y: 0, width: 110, height: 36))
+        label.text = "A long label"
+        label.gradientStyle = .init(colors: [.systemRed, .systemBlue])
+        label.adjustsFontSizeToFitWidth = true
+        label.effects.update(label: label, gradient: label.gradientStyle, marquee: nil, allowsMotion: true)
+        XCTAssertFalse(label.effects.isRendering)
     }
 
     func testCombinedMotionCanBeConfiguredIndependently() {

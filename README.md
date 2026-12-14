@@ -143,11 +143,11 @@ label.marqueeConfiguration = .init(pointsPerSecond: 30, repeatSpacing: 16, fadeL
 // 开启颜色流动
 label.gradientStyle = .init(colors: [.systemPink, .systemPurple], motion: .flowing(duration: 2))
 
-// 在系统开启「减弱动态效果」时停播。默认 false。
+// 在系统开启「减弱动态效果」时停播。默认 true。
 label.respectsReduceMotion = true
 ```
 
-让 Auto Layout 或 frame 为跑马灯提供可用宽度。将 `gradientStyle` 设为 `nil` 恢复普通文字颜色，将 `marqueeConfiguration` 设为 `nil` 恢复静态显示。列表可以在显示与离屏回调调用 `resumeMotion()` 和 `pauseMotion()`，并在复用时调用 `prepareForReuse()`。颜色和动画配置的更新复用已有文字遮罩。彩色 Emoji 随文字滚动并保持原色。
+让 Auto Layout 或 frame 为跑马灯提供可用宽度。将 `gradientStyle` 设为 `nil` 恢复普通文字颜色，将 `marqueeConfiguration` 设为 `nil` 恢复静态显示。列表可以在显示与离屏回调调用 `resumeMotion()` 和 `pauseMotion()`，并在复用时调用 `prepareForReuse()`。颜色和动画配置的更新复用已有文字遮罩。彩色 Emoji 随文字滚动并保持原色。设置 `adjustsFontSizeToFitWidth` 后，组件回退到 UILabel 的系统绘制路径，不执行渐变和跑马灯位图效果。
 
 Demo 首页的「渐变与跑马灯」提供文字、色板和动画切换及列表复用示例。跑马灯的连续滚动行为参考 MarqueeLabel。见 [参考资料](docs/REFERENCES.md)。
 

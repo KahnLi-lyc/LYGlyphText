@@ -14,8 +14,8 @@ public final class LYGlyphTextGradientMarqueeLabel: UILabel {
         didSet { if oldValue != marqueeConfiguration { setNeedsLayout() } }
     }
 
-    /// 为 true 时随系统「减弱动态效果」设置停播。默认 false。
-    public var respectsReduceMotion = false {
+    /// 为 true 时随系统「减弱动态效果」设置停播。默认 true。
+    public var respectsReduceMotion = true {
         didSet { if oldValue != respectsReduceMotion { setNeedsLayout() } }
     }
 
@@ -64,6 +64,10 @@ public final class LYGlyphTextGradientMarqueeLabel: UILabel {
         didSet { if oldValue != lineBreakMode { setNeedsLayout() } }
     }
 
+    override public var adjustsFontSizeToFitWidth: Bool {
+        didSet { if oldValue != adjustsFontSizeToFitWidth { setNeedsLayout() } }
+    }
+
     override public var isHidden: Bool {
         didSet { if oldValue != isHidden { setNeedsLayout() } }
     }
@@ -87,7 +91,7 @@ public final class LYGlyphTextGradientMarqueeLabel: UILabel {
         effects.reset(self)
         gradientStyle = nil
         marqueeConfiguration = .init()
-        respectsReduceMotion = false
+        respectsReduceMotion = true
     }
 
     override public func didMoveToWindow() {

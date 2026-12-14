@@ -46,6 +46,7 @@ final class LabelEffects: NSObject {
     private struct Scroll: Equatable {
         let distance: CGFloat
         let speed: CGFloat
+        let originX: CGFloat
     }
 
     override init() {
@@ -176,6 +177,7 @@ final class LabelEffects: NSObject {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         guard gradient != nil || scrolling != nil, bounds.width > 0, bounds.height > 0,
+              !label.adjustsFontSizeToFitWidth,
               label.attributedText?.length ?? label.text?.utf16.count ?? 0 > 0
         else {
             stopRendering(label)
@@ -319,7 +321,7 @@ final class LabelEffects: NSObject {
         edgeMask.locations = [0, NSNumber(value: Double(fraction)), NSNumber(value: Double(1 - fraction)), 1]
         viewport.mask = fraction > 0 ? edgeMask : nil
 
-        let scroll = Scroll(distance: distance, speed: configuration.pointsPerSecond)
+        let scroll = Scroll(distance: distance, speed: configuration.pointsPerSecond, originX: x)
         guard appliedScroll != scroll else { return }
         appliedScroll = scroll
         let animation = CABasicAnimation(keyPath: "position.x")
