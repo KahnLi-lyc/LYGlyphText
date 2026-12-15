@@ -491,7 +491,7 @@ final class ResolvedText {
         width: CGFloat?, insets: UIEdgeInsets, scale: CGFloat, numberOfLines: Int = 0,
         truncationToken: LYGlyphTextTruncationToken? = nil,
         truncationMode: LYGlyphTextConfiguration.TruncationMode = .tail,
-        displayData: Bool = true,
+        displayData: Bool = true, allowsBoundedTailFrame: Bool = true,
         observe: (TextDecorations.PreparationEvent) -> Void = { _ in }
     ) -> LYGlyphTextLayout {
         func inset(_ value: CGFloat) -> CGFloat {
@@ -520,7 +520,9 @@ final class ResolvedText {
         }
         // 理想宽度向上对齐像素，避免浮点误差换行；纯换行仍需正宽路径保留行高。
         let contentWidth = finiteWidth == nil ? max(1 / scale, pixelCeil(available)) : available
-        let frame = TextFrame(
+        let bounded = allowsBoundedTailFrame && finiteWidth != nil && truncationMode == .tail
+            ? boundedTailFrame(width: contentWidth, scale: scale, lineLimit: numberOfLines) : nil
+        let frame = bounded ?? TextFrame(
             framesetter: framesetter,
             width: contentWidth,
             scale: scale,
@@ -538,7 +540,8 @@ final class ResolvedText {
                         numberOfLines: numberOfLines,
                         truncationToken: truncationToken,
                         truncationMode: truncationMode,
-                        displayData: displayData
+                        displayData: displayData,
+                        allowsBoundedTailFrame: false
                     )
             }
             return LYGlyphTextLayout(
@@ -595,6 +598,15 @@ final class ResolvedText {
             traits: traits, source: document?.string ?? "", actions: document?.actions ?? [],
             backgroundStyles: backgroundStyles, observe: observe
         )
+    }
+
+    /// 沿用完整原文的 framesetter，保留段落方向与 UTF-16 范围。只给 Core Text 有限的垂直空间。
+    func boundedTailFrame(width: CGFloat, scale: CGFloat, lineLimit: Int) -> TextFrame? {
+        guard !discardsMetrics, sourceLength >= 1024, (1 ... 3).contains(lineLimit),
+              glyphPadding > 0, LayoutNumber.isSafe(glyphPadding, times: CGFloat((lineLimit + 1) * 2) * scale)
+        else { return nil }
+        let height = LayoutNumber.pixelCeil(glyphPadding * CGFloat((lineLimit + 1) * 2), scale: scale)
+        return TextFrame(framesetter: framesetter, width: width, boundedHeight: height, lineLimit: lineLimit)
     }
 
     private static func padding(for text: NSAttributedString) -> CGFloat {
@@ -835,6 +847,27 @@ struct TextFrame {
         lines = valid ? candidateLines : []
         origins = valid ? candidateOrigins : []
         isValid = valid
+    }
+
+    /// 只接受至少一行溢出的帧；仅有限行尾截断的调用方可消费此结果。
+    init?(framesetter: CTFramesetter, width: CGFloat, boundedHeight: CGFloat, lineLimit: Int) {
+        guard width > 0, LayoutNumber.isSafe(width), boundedHeight > 0, LayoutNumber.isSafe(boundedHeight)
+        else { return nil }
+        let path = CGPath(rect: CGRect(x: 0, y: 0, width: width, height: boundedHeight), transform: nil)
+        let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: 0, length: 0), path, nil)
+        let candidateLines = CTFrameGetLines(frame) as! [CTLine]
+        guard candidateLines.count > lineLimit else { return nil }
+        let prefix = candidateLines.prefix(lineLimit + 1)
+        var candidateOrigins = [CGPoint](repeating: .zero, count: prefix.count)
+        CTFrameGetLineOrigins(frame, CFRange(location: 0, length: prefix.count), &candidateOrigins)
+        guard candidateOrigins.allSatisfy({
+            LayoutNumber.isSafe($0.x) && LayoutNumber.isSafe($0.y) && LayoutNumber.isSafe(boundedHeight - $0.y)
+        }), prefix.allSatisfy(Self.isFinite) else { return nil }
+        contentHeight = 0
+        height = boundedHeight
+        origins = candidateOrigins
+        lines = Array(prefix)
+        isValid = true
     }
 
     static func isFinite(_ line: CTLine) -> Bool {
