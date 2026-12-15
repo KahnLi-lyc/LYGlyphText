@@ -90,9 +90,83 @@ final class TextEffectRasterTests: XCTestCase {
         XCTAssertGreaterThan(pixels.count(red: 0, green: 0, blue: 0), 5)
     }
 
+    func testCroppedOverlaysMatchFullSurfacesAtEachScale() throws {
+        for scale in [CGFloat(1), 2, 3] {
+            for rtl in [false, true] {
+                let paragraph = NSMutableParagraphStyle()
+                paragraph.alignment = rtl ? .right : .left
+                paragraph.baseWritingDirection = rtl ? .rightToLeft : .leftToRight
+                let text = NSMutableAttributedString(
+                    string: rtl ? "مرحبا ❤️ 🇸🇬 👍🏽" : "中英 👨‍👩‍👧‍👦 👍🏽",
+                    attributes: [.font: UIFont.systemFont(ofSize: 26), .paragraphStyle: paragraph]
+                )
+                text.append(NSAttributedString(string: " VIP", attributes: [
+                    .font: UIFont.systemFont(ofSize: 26), .paragraphStyle: paragraph,
+                    .backgroundColor: UIColor.yellow, .underlineStyle: NSUnderlineStyle.double.rawValue,
+                    .strikethroughStyle: NSUnderlineStyle.patternDot.union(.single).rawValue
+                ]))
+                let document = try LYGlyphTextDocument(attributedText: text)
+                let layout = ResolvedText(document: document, traits: UITraitCollection(userInterfaceStyle: .light))
+                    .layout(width: size.width, insets: .zero, scale: scale, numberOfLines: 1)
+                for height in [size.height, 19] {
+                    let viewport = CGSize(width: size.width, height: height)
+                    let full = LabelTextRaster(
+                        layout: layout, source: text.string, size: viewport, scale: scale,
+                        gradient: true, alignment: .center, cropsOverlays: false
+                    )
+                    let cropped = LabelTextRaster(
+                        layout: layout, source: text.string, size: viewport, scale: scale,
+                        gradient: true, alignment: .center
+                    )
+                    let pairs = [
+                        (full.colorSurface, cropped.colorSurface),
+                        (full.decorationSurface, cropped.decorationSurface)
+                    ]
+                    for (index, pair) in pairs.enumerated() {
+                        let fullSurface = try XCTUnwrap(pair.0)
+                        let reconstructed = try reassemble(pair.1, size: viewport, scale: scale)
+                        let actual = try EffectPixels(reconstructed)
+                        let expected = try EffectPixels(fullSurface.image)
+                        XCTAssertTrue(
+                            actual.bytes == expected.bytes,
+                            "scale \(scale) RTL \(rtl) viewport \(height) overlay \(index)"
+                        )
+                        if height == size.height {
+                            let crop = try XCTUnwrap(pair.1)
+                            XCTAssertLessThan(
+                                crop.image.bytesPerRow * crop.image.height,
+                                fullSurface.image.bytesPerRow * fullSurface.image.height
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func testEmojiShadowUsesFullSurface() throws {
+        let shadow = NSShadow()
+        shadow.shadowColor = UIColor.black
+        shadow.shadowBlurRadius = 4
+        shadow.shadowOffset = CGSize(width: 2, height: 6)
+        let result = try raster("中 👍🏽 End", attributes: [.shadow: shadow], cropsOverlays: true)
+        XCTAssertEqual(result.colorSurface?.frame, CGRect(origin: .zero, size: size))
+    }
+
+    private func reassemble(_ surface: LabelTextRaster.Surface?, size: CGSize, scale: CGFloat) throws -> CGImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        return try XCTUnwrap(UIGraphicsImageRenderer(size: size, format: format).image { renderer in
+            if let surface {
+                renderer.cgContext.interpolationQuality = .none
+                UIImage(cgImage: surface.image, scale: scale, orientation: .up).draw(at: surface.frame.origin)
+            }
+        }.cgImage)
+    }
+
     private func raster(
         _ text: String, attributes: [NSAttributedString.Key: Any] = [:],
-        mode: LYGlyphTextConfiguration.TruncationMode = .tail, gradient: Bool = true
+        mode: LYGlyphTextConfiguration.TruncationMode = .tail, gradient: Bool = true, cropsOverlays: Bool = false
     ) throws -> LabelTextRaster {
         var attributes = attributes
         attributes[.font] = attributes[.font] ?? UIFont.systemFont(ofSize: 32)
@@ -107,7 +181,7 @@ final class TextEffectRasterTests: XCTestCase {
             size: size,
             scale: 1,
             gradient: gradient,
-            alignment: .center
+            alignment: .center, cropsOverlays: cropsOverlays
         )
     }
 }

@@ -76,7 +76,10 @@ final class TextEffectsDemoController: UIViewController, UITableViewDataSource, 
         selections[sample.selectedSegmentIndex] = Selection(
             palette: palette.selectedSegmentIndex, flows: motion.selectedSegmentIndex == 1
         )
-        refreshVisiblePreviews()
+        let style = selectedStyle
+        for case let cell as TextEffectsCell in table.visibleCells {
+            cell.updateStyle(style)
+        }
     }
 
     private func refreshVisiblePreviews() {
@@ -88,12 +91,15 @@ final class TextEffectsDemoController: UIViewController, UITableViewDataSource, 
 
     private func configure(_ cell: TextEffectsCell, row: Int) {
         let index = sample.selectedSegmentIndex
-        let selection = selections[index]
         let example = row < 3 ? index : (row - 3) % examples.count
-        let style = LYGlyphTextGradientStyle(
+        cell.configure(text: examples[example], style: selectedStyle, mode: row % 3)
+    }
+
+    private var selectedStyle: LYGlyphTextGradientStyle {
+        let selection = selections[sample.selectedSegmentIndex]
+        return LYGlyphTextGradientStyle(
             colors: palettes[selection.palette], motion: selection.flows ? .flowing(duration: 2) : .static
         )
-        cell.configure(text: examples[example], style: style, mode: row % 3)
     }
 
     func tableView(_: UITableView, numberOfRowsInSection _: Int) -> Int {
@@ -121,7 +127,7 @@ private final class TextEffectsCell: UITableViewCell {
     private let gradient = LYGlyphTextGradientLabel()
     private let marquee = LYGlyphTextMarqueeLabel()
     private let combined = LYGlyphTextGradientMarqueeLabel()
-    private var mode = 0
+    private var mode: Int?
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -160,14 +166,18 @@ private final class TextEffectsCell: UITableViewCell {
         marquee.isHidden = mode != 1
         combined.isHidden = mode != 2
         switch mode {
-        case 0:
-            gradient.text = text
-            gradient.gradientStyle = style
-        case 1:
-            marquee.text = text
-        default:
-            combined.text = text
-            combined.gradientStyle = style
+        case 0: gradient.text = text
+        case 1: marquee.text = text
+        default: combined.text = text
+        }
+        updateStyle(style)
+    }
+
+    func updateStyle(_ style: LYGlyphTextGradientStyle) {
+        switch mode {
+        case 0: gradient.gradientStyle = style
+        case 2: combined.gradientStyle = style
+        default: break
         }
     }
 
@@ -176,7 +186,8 @@ private final class TextEffectsCell: UITableViewCell {
             switch mode {
             case 0: gradient.resumeMotion()
             case 1: marquee.resumeMotion()
-            default: combined.resumeMotion()
+            case 2: combined.resumeMotion()
+            default: break
             }
         } else {
             gradient.pauseMotion()
@@ -187,6 +198,7 @@ private final class TextEffectsCell: UITableViewCell {
 
     override func prepareForReuse() {
         super.prepareForReuse()
+        mode = nil
         gradient.prepareForReuse()
         marquee.prepareForReuse()
         combined.prepareForReuse()

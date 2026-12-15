@@ -27,9 +27,22 @@ struct LabelTextRaster {
         }
     }
 
+    struct Surface {
+        let image: CGImage
+        let frame: CGRect
+    }
+
     let glyphs: CGImage?
-    let colorGlyphs: CGImage?
-    let decorations: CGImage?
+    let colorSurface: Surface?
+    let decorationSurface: Surface?
+
+    var colorGlyphs: CGImage? {
+        colorSurface?.image
+    }
+
+    var decorations: CGImage? {
+        decorationSurface?.image
+    }
 
     static func attributedText(for label: UILabel, scrolling: Bool) -> NSAttributedString {
         let source = label.attributedText ?? NSAttributedString(string: label.text ?? "")
@@ -61,21 +74,43 @@ struct LabelTextRaster {
 
     init(
         layout: LYGlyphTextLayout, source: String, size: CGSize, scale: CGFloat, gradient: Bool,
-        alignment: VerticalAlignment
+        alignment: VerticalAlignment, cropsOverlays: Bool = true
     ) {
         let format = UIGraphicsImageRendererFormat()
         format.opaque = false
         format.scale = scale
-        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        let fullFrame = CGRect(origin: .zero, size: size)
         let verticalOffset = alignment.offset(in: size.height, textHeight: layout.size.height)
-        if !gradient {
-            glyphs = renderer.image { rendering in
+        // CALayer 会拉伸未对齐物理像素的完整位图。这种视口保留原有取样几何。
+        let canCrop = cropsOverlays && [size.width, size.height].allSatisfy {
+            let pixels = $0 * scale
+            return abs(pixels - pixels.rounded()) < 0.000_001
+        }
+        func surface(frame: CGRect, draw: (CGContext) -> Void) -> Surface? {
+            guard !frame.isEmpty, !frame.isNull else { return nil }
+            let renderer = UIGraphicsImageRenderer(size: frame.size, format: format)
+            guard let image = renderer.image(actions: { rendering in
                 let context = rendering.cgContext
-                context.translateBy(x: 0, y: verticalOffset)
-                layout.draw(in: context)
-            }.cgImage
-            colorGlyphs = nil
-            decorations = nil
+                context.translateBy(x: -frame.minX, y: verticalOffset - frame.minY)
+                draw(context)
+            }).cgImage else { return nil }
+            return Surface(image: image, frame: frame)
+        }
+
+        func cropped(_ ink: CGRect) -> CGRect {
+            guard [ink.minX, ink.maxX, ink.minY, ink.maxY].allSatisfy({ LayoutNumber.isSafe($0, times: scale) })
+            else { return fullFrame }
+            let x = (floor(ink.minX * scale) - 1) / scale
+            let y = (floor((ink.minY + verticalOffset) * scale) - 1) / scale
+            let maxX = (ceil(ink.maxX * scale) + 1) / scale
+            let maxY = (ceil((ink.maxY + verticalOffset) * scale) + 1) / scale
+            return fullFrame.intersection(CGRect(x: x, y: y, width: maxX - x, height: maxY - y))
+        }
+
+        if !gradient {
+            glyphs = surface(frame: fullFrame) { layout.draw(in: $0) }?.image
+            colorSurface = nil
+            decorationSurface = nil
             return
         }
 
@@ -97,33 +132,70 @@ struct LabelTextRaster {
             }
         }
 
-        func rasterize(_ slices: [GlyphSlice]) -> CGImage? {
+        func rasterize(_ slices: [GlyphSlice], frame: CGRect) -> Surface? {
             guard !slices.isEmpty else { return nil }
-            return renderer.image { rendering in
-                let context = rendering.cgContext
-                context.translateBy(x: 0, y: verticalOffset)
+            return surface(frame: frame) { context in
                 for slice in slices {
                     PressedTextDrawing.drawRun(
                         slice.paint.run, range: slice.range, baseline: slice.paint.baseline, in: context,
                         color: slice.paint.color, shadow: slice.paint.shadow
                     )
                 }
-            }.cgImage
+            }
         }
-        glyphs = rasterize(maskRuns)
-        colorGlyphs = rasterize(colorRuns)
+        glyphs = rasterize(maskRuns, frame: fullFrame)?.image
+        let colorFrame = canCrop ? cropped(Self.colorInkBounds(colorRuns)) : fullFrame
+        colorSurface = rasterize(colorRuns, frame: colorFrame)
         if layout.preparedDrawing.backgrounds.contains(where: { $0.color != nil }) ||
             !layout.backgroundShapes.isEmpty || !layout.preparedDrawing.strokes.isEmpty
         {
-            decorations = renderer.image { rendering in
-                let context = rendering.cgContext
-                context.translateBy(x: 0, y: verticalOffset)
+            let frame = canCrop ? cropped(Self.decorationInkBounds(layout)) : fullFrame
+            decorationSurface = surface(frame: frame) { context in
                 layout.drawBackgrounds(in: context)
                 layout.preparedDrawing.drawStrokes(in: context, pressed: nil)
-            }.cgImage
+            }
         } else {
-            decorations = nil
+            decorationSurface = nil
         }
+    }
+
+    private static func colorInkBounds(_ slices: [GlyphSlice]) -> CGRect {
+        var union = CGRect.null
+        for slice in slices {
+            let run = slice.paint.run
+            var matrix = CTRunGetTextMatrix(run)
+            matrix.tx = 0
+            matrix.ty = 0
+            let attributes = CTRunGetAttributes(run) as NSDictionary
+            guard matrix.isIdentity, slice.paint.shadow == nil,
+                  (attributes[kCTStrokeWidthAttributeName] as? NSNumber)?.doubleValue ?? 0 == 0
+            else { return .infinite }
+            // drawRun 使用相同的单位文本矩阵，并在 UIKit 上下文翻转 y 轴。
+            let ink = CTRunGetImageBounds(run, nil, slice.range)
+            guard !ink.isEmpty, !ink.isNull, !ink.isInfinite else { return .infinite }
+            let baseline = slice.paint.baseline
+            union = union.union(CGRect(
+                x: baseline.x + ink.minX, y: baseline.y - ink.maxY,
+                width: ink.width, height: ink.height
+            ))
+        }
+        return union
+    }
+
+    private static func decorationInkBounds(_ layout: LYGlyphTextLayout) -> CGRect {
+        var union = CGRect.null
+        for background in layout.preparedDrawing.backgrounds where background.color != nil {
+            union = union.union(background.ordinary.bounds)
+        }
+        for shape in layout.backgroundShapes where shape.fill != nil || shape.stroke != nil {
+            for rect in shape.rects {
+                union = union.union(rect)
+            }
+        }
+        for group in layout.preparedDrawing.strokes {
+            union = union.union(group.inkBounds)
+        }
+        return union
     }
 }
 

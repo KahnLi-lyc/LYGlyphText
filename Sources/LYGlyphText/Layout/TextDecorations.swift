@@ -446,6 +446,16 @@ struct TextDecorations {
             return result
         }
 
+        var inkBounds: CGRect {
+            guard let first = mergedIntervals.first, let last = mergedIntervals.last,
+                  let top = centers.min(), let bottom = centers.max()
+            else { return .null }
+            return CGRect(
+                x: first.lowerBound, y: top - stroke.width / 2,
+                width: last.upperBound - first.lowerBound, height: bottom - top + stroke.width
+            )
+        }
+
         func draw(
             in context: CGContext,
             scale _: CGFloat,

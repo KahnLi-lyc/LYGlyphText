@@ -16,6 +16,11 @@ final class LabelEffects: NSObject {
     private var input: Input?
     private var rasterKey: RasterKey?
     private var resolved: ResolvedText?
+    private var measuredWidth: (key: WidthKey, value: CGFloat)?
+    private var palette: (colors: [UIColor], traits: UITraitCollection, resolved: [CGColor])?
+    private var geometry: Geometry?
+    private var scrollGeometry: ScrollGeometry?
+    private var gradientRequest: GradientRequest?
     private var appliedGradient: Gradient?
     private var appliedScroll: Scroll?
     private var revision: UInt64 = 0
@@ -24,6 +29,10 @@ final class LabelEffects: NSObject {
     private var usesSystemDrawing = false
     private(set) var inputBuildCount = 0
     private(set) var rasterBuildCount = 0
+    private(set) var widthMeasurementCount = 0
+    private(set) var paletteResolutionCount = 0
+    private(set) var layerUpdateCount = 0
+    private(set) var animationInstallCount = 0
     private(set) var isRendering = false
 
     enum MotionState {
@@ -49,6 +58,33 @@ final class LabelEffects: NSObject {
         let gradient: Bool
         let alignment: LabelTextRaster.VerticalAlignment
         let nativeTruncation: Bool
+    }
+
+    private struct WidthKey: Equatable {
+        let revision: UInt64
+        let environment: LayoutEnvironment
+        let direction: UIUserInterfaceLayoutDirection
+        let font: UIFont?
+        let lineBreak: NSLineBreakMode
+        let preferredWidth: CGFloat
+    }
+
+    private struct Geometry: Equatable {
+        let viewport: CGRect
+        let content: CGRect
+        let gradient: Bool
+    }
+
+    private struct ScrollGeometry: Equatable {
+        let distance: CGFloat
+        let fadeBounds: CGRect
+        let fraction: CGFloat
+    }
+
+    private struct GradientRequest: Equatable {
+        let style: LYGlyphTextGradientStyle?
+        let traits: UITraitCollection
+        let motionSize: CGSize?
     }
 
     private struct Gradient: Equatable {
@@ -132,6 +168,10 @@ final class LabelEffects: NSObject {
         label.setNeedsLayout()
     }
 
+    func invalidateIntrinsicWidth() {
+        measuredWidth = nil
+    }
+
     func visibilityChanged(_ label: UILabel) {
         if label.isHidden { setPaused(true) }
         label.setNeedsLayout()
@@ -190,6 +230,7 @@ final class LabelEffects: NSObject {
         content.speed = 1
         content.timeOffset = 0
         content.beginTime = 0
+        gradientRequest = nil
         appliedGradient = nil
         appliedScroll = nil
     }
@@ -201,8 +242,11 @@ final class LabelEffects: NSObject {
             stopAnimations()
             label.setNeedsDisplay()
         }
-        replicator.instanceCount = 1
+        applyScrollGeometry(nil)
         if discard {
+            measuredWidth = nil
+            palette = nil
+            geometry = nil
             input = nil
             resolved = nil
             rasterKey = nil
@@ -223,7 +267,8 @@ final class LabelEffects: NSObject {
         let gradient = style.flatMap(\.renderable)
         let keepsScroll = motion == .paused && appliedScroll != nil
         let scrolling = label.numberOfLines == 1 && (motion == .running || keepsScroll) ? marquee : nil
-        let scale = max(1, label.traitCollection.displayScale)
+        let traits = label.traitCollection
+        let scale = max(1, traits.displayScale)
         let bounds = label.bounds
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -231,15 +276,25 @@ final class LabelEffects: NSObject {
         guard gradient != nil || scrolling != nil, bounds.width > 0, bounds.height > 0,
               !label.adjustsFontSizeToFitWidth,
               !(label.minimumScaleFactor > 0 && label.numberOfLines == 1),
-              label.attributedText?.length ?? label.text?.utf16.count ?? 0 > 0
+              label.attributedText.map({ $0.length > 0 }) ?? !(label.text?.isEmpty ?? true)
         else {
             stopRendering(label)
             return
         }
 
         // UILabel 的单行固有尺寸包含其属性文字及字距，并在像素边界与视口比较。
+        let direction = label.effectiveUserInterfaceLayoutDirection
+        let environment = LayoutEnvironment(traits)
         let width = scrolling.map { _ in
-            LayoutNumber.pixelCeil(label.intrinsicContentSize.width, scale: scale)
+            let key = WidthKey(
+                revision: revision, environment: environment, direction: direction,
+                font: label.font, lineBreak: label.lineBreakMode, preferredWidth: label.preferredMaxLayoutWidth
+            )
+            if let measuredWidth, measuredWidth.key == key { return measuredWidth.value }
+            let value = LayoutNumber.pixelCeil(label.intrinsicContentSize.width, scale: scale)
+            measuredWidth = (key, value)
+            widthMeasurementCount += 1
+            return value
         } ?? 0
         let activeScroll = width > LayoutNumber.pixelCeil(bounds.width, scale: scale) ? scrolling : nil
         guard activeScroll != nil || gradient != nil else {
@@ -254,9 +309,8 @@ final class LabelEffects: NSObject {
             return
         }
         let wrapping: LYGlyphTextConfiguration.Wrapping = label.lineBreakMode == .byCharWrapping ? .character : .word
-        let direction = label.effectiveUserInterfaceLayoutDirection
         let newInput = Input(
-            revision: revision, environment: LayoutEnvironment(label.traitCollection), wrapping: wrapping,
+            revision: revision, environment: environment, wrapping: wrapping,
             direction: direction, scrolling: activeScroll != nil
         )
         if input != newInput {
@@ -270,7 +324,7 @@ final class LabelEffects: NSObject {
                 $0.background != nil || $0.backgroundStyle != nil || $0.underlineStyle != 0 || $0
                     .strikethroughStyle != 0
             }
-            resolved = ResolvedText(document: document, traits: label.traitCollection, wrapping: wrapping)
+            resolved = ResolvedText(document: document, traits: traits, wrapping: wrapping)
             input = newInput
             inputBuildCount += 1
             rasterKey = nil
@@ -312,8 +366,14 @@ final class LabelEffects: NSObject {
                 glyphLayer.contentsScale = scale
                 colorLayer.contents = gradient != nil ? raster.colorGlyphs : raster.glyphs
                 colorLayer.contentsScale = scale
+                colorLayer.frame = gradient != nil ? raster.colorSurface?.frame ?? .zero : CGRect(
+                    origin: .zero,
+                    size: size
+                )
                 decorationLayer.contents = raster.decorations
                 decorationLayer.contentsScale = scale
+                decorationLayer.frame = raster.decorationSurface?.frame ?? .zero
+                layerUpdateCount += 1
                 rasterBuildCount += 1
             }
         }
@@ -327,34 +387,48 @@ final class LabelEffects: NSObject {
             label.setNeedsDisplay()
         }
 
-        viewport.frame = bounds
-        replicator.frame = viewport.bounds
         let rtl = direction == .rightToLeft
         let x = activeScroll != nil && rtl ? bounds.width - size.width : 0
-        content.frame = CGRect(origin: CGPoint(x: x, y: 0), size: size)
-        gradientLayer.frame = content.bounds
-        glyphLayer.frame = content.bounds
-        colorLayer.frame = content.bounds
-        decorationLayer.frame = content.bounds
-        gradientLayer.mask = gradient != nil ? glyphLayer : nil
-        gradientLayer.isHidden = gradient == nil
+        let nextGeometry = Geometry(
+            viewport: bounds, content: CGRect(x: x, y: 0, width: size.width, height: size.height),
+            gradient: gradient != nil
+        )
+        if nextGeometry != geometry {
+            geometry = nextGeometry
+            viewport.frame = bounds
+            replicator.frame = viewport.bounds
+            content.frame = nextGeometry.content
+            gradientLayer.frame = content.bounds
+            glyphLayer.frame = content.bounds
+            gradientLayer.mask = gradient != nil ? glyphLayer : nil
+            gradientLayer.isHidden = gradient == nil
+            layerUpdateCount += 1
+        }
         setPaused(motion == .paused)
         let keepsGradient = motion == .paused && appliedGradient?.motion != nil
-        updateGradient(gradient, traits: label.traitCollection, animates: motion == .running || keepsGradient)
+        updateGradient(gradient, traits: traits, animates: motion == .running || keepsGradient)
         updateScroll(activeScroll, rtl: rtl, x: content.position.x, size: size)
     }
 
     private func updateGradient(
         _ style: LYGlyphTextGradientStyle?, traits: UITraitCollection, animates: Bool
     ) {
+        let motionSize: CGSize? = if case .flowing = style?.motion, animates { content.bounds.size } else { nil }
+        let request = GradientRequest(style: style, traits: traits, motionSize: motionSize)
+        guard request != gradientRequest else { return }
+        gradientRequest = request
         let gradient = style.map { style in
-            let colors = style.colors.map { $0.resolvedColor(with: traits).cgColor }
+            if palette?.colors != style.colors || palette?.traits != traits {
+                palette = (style.colors, traits, style.colors.map { $0.resolvedColor(with: traits).cgColor })
+                paletteResolutionCount += 1
+            }
+            let colors = palette?.resolved ?? []
             var motion: GradientMotion?
-            if case let .flowing(seconds) = style.motion, animates, colors.count > 1,
+            if case let .flowing(seconds) = style.motion, let motionSize, colors.count > 1,
                let coverage = GradientAnimation.coverage(
                    start: style.startPoint,
                    end: style.endPoint,
-                   size: content.bounds.size
+                   size: motionSize
                )
             {
                 motion = GradientMotion(duration: seconds, coverage: coverage)
@@ -368,12 +442,19 @@ final class LabelEffects: NSObject {
         guard appliedGradient != gradient else { return }
         appliedGradient = gradient
         gradientLayer.removeAnimation(forKey: GradientAnimation.key)
-        guard let gradient else { return }
+        layerUpdateCount += 1
+        guard let gradient else {
+            palette = nil
+            gradientLayer.colors = nil
+            gradientLayer.locations = nil
+            return
+        }
         gradientLayer.colors = gradient.colors
         gradientLayer.locations = gradient.locations
         gradientLayer.startPoint = gradient.start
         gradientLayer.endPoint = gradient.end
         if let motion = gradient.motion {
+            animationInstallCount += 1
             GradientAnimation.apply(
                 to: gradientLayer, colors: gradient.colors, locations: gradient.locations,
                 start: gradient.start, end: gradient.end, duration: motion.duration, coverage: motion.coverage
@@ -385,27 +466,17 @@ final class LabelEffects: NSObject {
         _ configuration: LYGlyphTextMarqueeConfiguration?, rtl: Bool, x: CGFloat, size: CGSize
     ) {
         guard let configuration else {
-            viewport.mask = nil
-            replicator.instanceCount = 1
-            content.removeAnimation(forKey: "position.x")
-            appliedScroll = nil
+            stopScroll()
             return
         }
         let distance = (size.width + configuration.repeatSpacing) * (rtl ? -1 : 1)
         let duration = abs(distance) / configuration.pointsPerSecond
         guard duration.isFinite, duration > 0 else {
-            replicator.instanceCount = 1
-            viewport.mask = nil
-            content.removeAnimation(forKey: "position.x")
-            appliedScroll = nil
+            stopScroll()
             return
         }
-        replicator.instanceCount = 2
-        replicator.instanceTransform = CATransform3DMakeTranslation(distance, 0, 0)
         let fraction = min(0.5, configuration.fadeLength / viewport.bounds.width)
-        edgeMask.frame = viewport.bounds
-        edgeMask.locations = [0, NSNumber(value: Double(fraction)), NSNumber(value: Double(1 - fraction)), 1]
-        viewport.mask = fraction > 0 ? edgeMask : nil
+        applyScrollGeometry(.init(distance: distance, fadeBounds: viewport.bounds, fraction: fraction))
 
         let scroll = Scroll(distance: distance, speed: configuration.pointsPerSecond, originX: x)
         guard appliedScroll != scroll else { return }
@@ -418,5 +489,34 @@ final class LabelEffects: NSObject {
         animation.timingFunction = CAMediaTimingFunction(name: .linear)
         animation.repeatCount = .infinity
         content.add(animation, forKey: "position.x")
+        animationInstallCount += 1
+    }
+
+    private func stopScroll() {
+        applyScrollGeometry(nil)
+        guard appliedScroll != nil else { return }
+        content.removeAnimation(forKey: "position.x")
+        appliedScroll = nil
+    }
+
+    private func applyScrollGeometry(_ geometry: ScrollGeometry?) {
+        guard geometry != scrollGeometry else { return }
+        scrollGeometry = geometry
+        layerUpdateCount += 1
+        guard let geometry else {
+            replicator.instanceCount = 1
+            viewport.mask = nil
+            return
+        }
+        replicator.instanceCount = 2
+        replicator.instanceTransform = CATransform3DMakeTranslation(geometry.distance, 0, 0)
+        edgeMask.frame = geometry.fadeBounds
+        edgeMask.locations = [
+            0,
+            NSNumber(value: Double(geometry.fraction)),
+            NSNumber(value: Double(1 - geometry.fraction)),
+            1
+        ]
+        viewport.mask = geometry.fraction > 0 ? edgeMask : nil
     }
 }

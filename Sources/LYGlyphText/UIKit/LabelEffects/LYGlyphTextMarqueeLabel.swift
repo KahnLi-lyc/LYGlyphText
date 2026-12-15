@@ -114,6 +114,11 @@ public final class LYGlyphTextMarqueeLabel: UILabel {
         setNeedsLayout()
     }
 
+    override public func invalidateIntrinsicContentSize() {
+        super.invalidateIntrinsicContentSize()
+        effects.invalidateIntrinsicWidth()
+    }
+
     override public func layoutSubviews() {
         super.layoutSubviews()
         effects.update(

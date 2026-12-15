@@ -160,6 +160,60 @@ final class TextEffectLabelTests: XCTestCase {
         XCTAssertEqual(label.gradientStyle?.motion, .static)
     }
 
+    func testStableLayoutReusesMetricsPaletteGeometryAndAnimations() throws {
+        let label = LYGlyphTextGradientMarqueeLabel(frame: CGRect(x: 0, y: 0, width: 100, height: 36))
+        let host = UIView(frame: CGRect(x: 0, y: 0, width: 200, height: 100))
+        host.addSubview(label)
+        label.text = "A long title that scrolls past the viewport"
+        let dynamic = UIColor { $0.userInterfaceStyle == .dark ? .white : .black }
+        var style = LYGlyphTextGradientStyle(colors: [dynamic, .systemRed], motion: .flowing(duration: 2))
+        func update(_ motion: LabelEffects.MotionState = .running) {
+            label.effects.update(label: label, gradient: style, marquee: label.marqueeConfiguration, motion: motion)
+        }
+        let effects = label.effects
+        update()
+        let layers = effects.layerUpdateCount
+        let animationCount = effects.animationInstallCount
+        let rasterCount = effects.rasterBuildCount
+        let inputCount = effects.inputBuildCount
+        for _ in 0 ..< 12 {
+            update()
+        }
+        XCTAssertEqual(effects.widthMeasurementCount, 1)
+        XCTAssertEqual(effects.paletteResolutionCount, 1)
+        XCTAssertEqual(effects.layerUpdateCount, layers)
+        XCTAssertEqual(effects.animationInstallCount, animationCount)
+
+        let originalStart = try XCTUnwrap(effects.content.animation(forKey: "position.x")).beginTime
+        label.bounds.size.width += 12
+        update()
+        update(.paused)
+        update()
+        XCTAssertEqual(effects.content.animation(forKey: "position.x")?.beginTime, originalStart)
+        XCTAssertEqual(effects.widthMeasurementCount, 1)
+        XCTAssertGreaterThan(effects.layerUpdateCount, layers)
+
+        style = .init(colors: [dynamic, .systemRed], endPoint: CGPoint(x: 0.5, y: 1))
+        update()
+        XCTAssertEqual(effects.rasterBuildCount, rasterCount)
+        XCTAssertEqual(effects.inputBuildCount, inputCount)
+        XCTAssertEqual(effects.paletteResolutionCount, 1)
+
+        label.invalidateIntrinsicContentSize()
+        update()
+        XCTAssertEqual(effects.widthMeasurementCount, 2)
+        if #available(iOS 17, *) {
+            label.traitOverrides.userInterfaceStyle = .dark
+            label.traitOverrides.preferredContentSizeCategory = .accessibilityExtraLarge
+            label.updateTraitsIfNeeded()
+            XCTAssertEqual(label.traitCollection.preferredContentSizeCategory, .accessibilityExtraLarge)
+            update()
+            XCTAssertEqual(effects.paletteResolutionCount, 2)
+            XCTAssertEqual(effects.widthMeasurementCount, 3)
+            XCTAssertEqual((effects.gradientLayer.colors as? [CGColor])?.first, UIColor.white.cgColor)
+        }
+    }
+
     func testPauseAndResumeKeepBothCoreAnimationTimelines() throws {
         let label = LYGlyphTextGradientMarqueeLabel(frame: CGRect(x: 0, y: 0, width: 100, height: 36))
         label.text = "A title long enough to scroll"

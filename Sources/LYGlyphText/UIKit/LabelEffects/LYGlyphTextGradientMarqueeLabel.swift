@@ -120,6 +120,11 @@ public final class LYGlyphTextGradientMarqueeLabel: UILabel {
         setNeedsLayout()
     }
 
+    override public func invalidateIntrinsicContentSize() {
+        super.invalidateIntrinsicContentSize()
+        effects.invalidateIntrinsicWidth()
+    }
+
     override public func layoutSubviews() {
         super.layoutSubviews()
         effects.update(
