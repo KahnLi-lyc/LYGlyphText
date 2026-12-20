@@ -244,11 +244,13 @@ final class EnvironmentTests: XCTestCase {
         for (category, dynamicSize) in zip(categories, [DynamicTypeSize.large, .xxxLarge, .accessibility5]) {
             for dark in [false, true] {
                 for rtl in [false, true] {
-                    controller.rootView = AnyView(LYGlyphTextView(document: document, configuration: configuration)
-                        .frame(width: 180)
-                        .dynamicTypeSize(dynamicSize)
-                        .preferredColorScheme(dark ? .dark : .light)
-                        .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight))
+                    controller.rootView = AnyView(
+                        LYGlyphTextView(document: document, configuration: configuration)
+                            .frame(width: 180)
+                            .dynamicTypeSize(dynamicSize)
+                            .preferredColorScheme(dark ? .dark : .light)
+                            .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
+                    )
                     fixture.apply(
                         category: category,
                         style: dark ? .dark : .light,
@@ -474,8 +476,8 @@ final class EnvironmentTests: XCTestCase {
             // 每次仅推进一个主 RunLoop 事件；是否继续由当前环境和几何决定。
             _ = RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.01))
         } while ProcessInfo.processInfo.systemUptime < deadline
-        throw EnvironmentWaitTimeout(description:
-            "Timed out waiting for category=\(category.rawValue), style=\(style.rawValue), direction=\(direction.rawValue), width=180 and UIKit height; actual: \(actualState)"
+        throw EnvironmentWaitTimeout(
+            description: "Timed out waiting for category=\(category.rawValue), style=\(style.rawValue), direction=\(direction.rawValue), width=180 and UIKit height; actual: \(actualState)"
         )
     }
 

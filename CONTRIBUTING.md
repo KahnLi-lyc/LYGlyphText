@@ -6,7 +6,7 @@
 
 ## 本地工具与检查
 
-需要 Git、Bash、Python 3.9+；组件构建另需 Xcode 和 XcodeGen **2.46.0**，运行测试需要可用的 iOS Simulator；格式工具固定为 SwiftFormat **0.59.1**，上游提交 `22a472ced4c621a0e41b982a6f32dec868d09392`。普通检查不联网、不修改源码或安装工具。
+需要 Git、Bash、Python 3.9+；组件构建另需 Xcode 和 XcodeGen **2.46.0**，运行测试需要可用的 iOS Simulator；格式工具固定为 SwiftFormat **0.64.8**，上游提交 `907437ed88aae927eb2c29b9aeeeb203b5ae40ef`。普通检查不联网、不修改源码或安装工具。
 
 ```sh
 scripts/verify.sh docs

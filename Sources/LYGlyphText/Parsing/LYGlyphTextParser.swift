@@ -187,8 +187,10 @@ public struct LYGlyphTextParser {
             }
         }
         for (match, kind) in accepted.sorted(by: { $0.match.range.location > $1.match.range.location }) {
-            let content = NSMutableAttributedString(attributedString: text
-                .attributedSubstring(from: match.range(at: 1)))
+            let content = NSMutableAttributedString(
+                attributedString: text
+                    .attributedSubstring(from: match.range(at: 1))
+            )
             switch kind {
             case .code: Self.deriveFonts(in: content) { UIFont.monospacedSystemFont(
                     ofSize: $0.pointSize,

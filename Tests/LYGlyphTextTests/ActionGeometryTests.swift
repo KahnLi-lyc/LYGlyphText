@@ -93,13 +93,17 @@ final class ActionGeometryTests: XCTestCase {
         let layout = try layout(source, width: 400)
         let geometry = geometry(layout)
         for index in [1, 7] {
-            let rect = try XCTUnwrap(layout
-                .visibleTextFragments(in: NSRange(location: index, length: 1), source: source).first?.rect)
+            let rect = try XCTUnwrap(
+                layout
+                    .visibleTextFragments(in: NSRange(location: index, length: 1), source: source).first?.rect
+            )
             XCTAssertNotNil(geometry.hit(at: CGPoint(x: rect.midX, y: rect.midY)))
         }
         for index in [3, 4, 9, 10] {
-            let rect = try XCTUnwrap(layout
-                .visibleTextFragments(in: NSRange(location: index, length: 1), source: source).first?.rect)
+            let rect = try XCTUnwrap(
+                layout
+                    .visibleTextFragments(in: NSRange(location: index, length: 1), source: source).first?.rect
+            )
             XCTAssertNil(geometry.hit(at: CGPoint(x: rect.midX, y: rect.midY)))
         }
     }

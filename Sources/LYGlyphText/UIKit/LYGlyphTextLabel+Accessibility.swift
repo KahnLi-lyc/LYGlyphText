@@ -36,8 +36,10 @@ extension LYGlyphTextLabel {
         guard revision == accessibilityRevision, window != nil else { return }
         let actions = ActionGeometry(layout: layout, bounds: bounds, configuration: configuration).entries
         preparedAccessibilityActions = Dictionary(uniqueKeysWithValues: actions.map { ($0.actionIndex, $0) })
-        preparedAccessibilityElementIDs = Set(elements
-            .compactMap { ($0 as? TextAccessibilityElement).map(ObjectIdentifier.init) })
+        preparedAccessibilityElementIDs = Set(
+            elements
+                .compactMap { ($0 as? TextAccessibilityElement).map(ObjectIdentifier.init) }
+        )
         preparedAccessibilityElements = elements
         preparedAccessibilityRevision = revision
     }

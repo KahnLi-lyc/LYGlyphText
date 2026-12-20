@@ -14,12 +14,18 @@ final class TextEffectsDemoBindingTests: XCTestCase {
         host.layoutIfNeeded()
         demo.view.layoutIfNeeded()
         let views = descendants(of: demo.view)
-        let palette = try XCTUnwrap(views
-            .first { $0.accessibilityIdentifier == "textEffectsPalette" } as? UISegmentedControl)
-        let motion = try XCTUnwrap(views
-            .first { $0.accessibilityIdentifier == "textEffectsMotion" } as? UISegmentedControl)
-        let label = try XCTUnwrap(views
-            .first { $0.accessibilityIdentifier == "gradientPreview" && !$0.isHidden } as? LYGlyphTextGradientLabel)
+        let palette = try XCTUnwrap(
+            views
+                .first { $0.accessibilityIdentifier == "textEffectsPalette" } as? UISegmentedControl
+        )
+        let motion = try XCTUnwrap(
+            views
+                .first { $0.accessibilityIdentifier == "textEffectsMotion" } as? UISegmentedControl
+        )
+        let label = try XCTUnwrap(
+            views
+                .first { $0.accessibilityIdentifier == "gradientPreview" && !$0.isHidden } as? LYGlyphTextGradientLabel
+        )
         label.layoutIfNeeded()
         XCTAssertTrue(label.effects.isRendering)
         let input = label.effects.inputBuildCount

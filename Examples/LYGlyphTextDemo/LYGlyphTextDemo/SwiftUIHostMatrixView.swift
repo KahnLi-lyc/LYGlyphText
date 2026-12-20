@@ -104,7 +104,6 @@ struct SwiftUIHostMatrixView: View {
         .onPreferenceChange(HostNaturalHeightPreferenceKey.self) { naturalHeight = $0 }
     }
 
-    @ViewBuilder
     private var preview: some View {
         #if DEBUG
             previewContent.overlay {

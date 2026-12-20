@@ -57,9 +57,11 @@ final class EdgeTruncationTests: XCTestCase {
         let tokenLocation = try XCTUnwrap(line.truncationTokenRange?.location)
         XCTAssertEqual(tokenLocation, line.visibleSourceRanges[0].length)
         XCTAssertNotNil(line.suffixSegment)
-        let start = try XCTUnwrap(value.visibleTextFragments(in: NSRange(location: 0, length: 5), source: longText)
-            .first)
-            .rect
+        let start = try XCTUnwrap(
+            value.visibleTextFragments(in: NSRange(location: 0, length: 5), source: longText)
+                .first
+        )
+        .rect
         let token = try XCTUnwrap(value.truncationToken?.rects.first)
         let end = try XCTUnwrap(value.visibleTextFragments(
             in: NSRange(location: (longText as NSString).length - 3, length: 3), source: longText

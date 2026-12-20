@@ -475,7 +475,7 @@ label.debugOptions = .all // 或 [.lineFrames, .baselines, .attachmentFrames, .a
 
 ## 运行 Demo 和检查
 
-需要 Xcode（含 iOS Simulator）、**XcodeGen 2.46.0**、Python 3；SwiftFormat 固定 **0.59.1**，安装或指定已有工具的方法见 [参与开发](CONTRIBUTING.md)。
+需要 Xcode（含 iOS Simulator）、**XcodeGen 2.46.0**、Python 3；SwiftFormat 固定 **0.64.8**，安装或指定已有工具的方法见 [参与开发](CONTRIBUTING.md)。
 
 ```sh
 scripts/verify.sh docs

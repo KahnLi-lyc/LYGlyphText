@@ -125,7 +125,7 @@ class ToolingTests(unittest.TestCase):
     def test_bootstrap_refuses_existing_unknown_source_without_overwriting(self):
         environment = self.prepare_wrapper()
         cache = self.root / ".build"
-        marker = self.write(".build/tools/swiftformat/0.59.1/source/keep.txt", "preserve\n")
+        marker = self.write(".build/tools/swiftformat/0.64.8/source/keep.txt", "preserve\n")
         environment["LYGLYPHTEXT_BUILD_ROOT"] = str(cache)
         result = subprocess.run([str(self.root / "scripts/swiftformat.sh"), "--bootstrap"], cwd=self.root, env=environment, capture_output=True, text=True)
         self.assertEqual(result.returncode, 2)

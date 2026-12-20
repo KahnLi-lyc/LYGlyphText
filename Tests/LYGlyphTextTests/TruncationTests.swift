@@ -138,7 +138,7 @@ final class TruncationTests: XCTestCase {
             "supercalifragilisticexpialidociousLongUnbrokenWord"
         ]
         for text in inputs {
-            var boundaries: Set<Int> = [0]
+            var boundaries: Set = [0]
             var end = 0
             for character in text {
                 end += String(character).utf16.count
@@ -397,10 +397,13 @@ final class TruncationTests: XCTestCase {
                 }
                 let last = try XCTUnwrap(clipped.lines.last)
                 let run = try XCTUnwrap(try XCTUnwrap((CTLineGetGlyphRuns(last.text) as? [CTRun])?.last))
+                // Core Foundation 的 CTParagraphStyle 不支持 Swift 条件类型转换。
+                // swiftformat:disable noForceUnwrapInTests
                 let paragraph =
                     try XCTUnwrap(
                         (CTRunGetAttributes(run) as NSDictionary)[kCTParagraphStyleAttributeName]
                     ) as! CTParagraphStyle
+                // swiftformat:enable noForceUnwrapInTests
                 for (specifier, expected): (CTParagraphStyleSpecifier, CGFloat) in [
                     (.lineSpacingAdjustment, 12),
                     (.paragraphSpacing, 14),

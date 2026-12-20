@@ -11,4 +11,7 @@
 --stripunusedargs closure-only
 --self remove
 --header ignore
+# Preserve existing control flow, actor declarations, and SwiftUI group semantics.
+--disable repeatedGuard,nestedIf,extensionAttributes,redundantSwiftUIGroup
+--prefer-content-builder false
 --exclude .build,.swiftpm,DerivedData,build,**/Generated/**

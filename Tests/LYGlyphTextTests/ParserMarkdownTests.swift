@@ -115,7 +115,9 @@ final class ParserMarkdownTests: XCTestCase {
         XCTAssertEqual(doc.actions.map(\.actionID), ["https://x.com/*a*", "u"])
         let source = doc.string as NSString
         XCTAssertEqual(source.substring(with: doc.actions[1].range), "粗")
-        XCTAssertTrue(try XCTUnwrap(font(doc, at: doc.actions[1].range.location)).fontDescriptor.symbolicTraits
-            .contains(.traitBold))
+        XCTAssertTrue(
+            try XCTUnwrap(font(doc, at: doc.actions[1].range.location)).fontDescriptor.symbolicTraits
+                .contains(.traitBold)
+        )
     }
 }

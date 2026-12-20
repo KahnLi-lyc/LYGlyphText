@@ -204,7 +204,7 @@ final class StyleTests: XCTestCase {
         let base = try layout("xx")
         for shift in [-8.0, 8.0] {
             let shifted = try layout("xx", attributes: [.baselineOffset: shift])
-            let run = (CTLineGetGlyphRuns(shifted.lines[0].text) as! [CTRun])[0]
+            let run = try XCTUnwrap((CTLineGetGlyphRuns(shifted.lines[0].text) as? [CTRun])?.first)
             var point = CGPoint.zero
             CTRunGetPositions(run, CFRange(location: 0, length: 1), &point)
             XCTAssertEqual(point.y, shift, accuracy: 0.01)
@@ -238,7 +238,7 @@ final class StyleTests: XCTestCase {
             var attrs: [NSAttributedString.Key: Any] = [:]
             if let kern { attrs[.kern] = kern }
             let measured = try layout("AV", attributes: attrs)
-            let run = (CTLineGetGlyphRuns(measured.lines[0].text) as! [CTRun])[0]
+            let run = try XCTUnwrap((CTLineGetGlyphRuns(measured.lines[0].text) as? [CTRun])?.first)
             let stored = (CTRunGetAttributes(run) as NSDictionary)[kCTKernAttributeName] as? NSNumber
             XCTAssertEqual(stored?.doubleValue, kern.map(Double.init))
         }
@@ -466,10 +466,12 @@ final class StyleTests: XCTestCase {
         let result = view.measuredLayout(width: 120)
         XCTAssertEqual(calls, 0)
         XCTAssertEqual(result.lines.count, 2)
-        XCTAssertTrue(result.viewAttachments
-            .allSatisfy {
-                $0.rect.minX.isFinite && $0.rect.minY.isFinite && $0.rect.maxX.isFinite && $0.rect.maxY.isFinite
-            })
+        XCTAssertTrue(
+            result.viewAttachments
+                .allSatisfy {
+                    $0.rect.minX.isFinite && $0.rect.minY.isFinite && $0.rect.maxX.isFinite && $0.rect.maxY.isFinite
+                }
+        )
     }
 
     func testInvalidNativeFrameRetriesOnlyOnceWithoutChangingSnapshot() throws {
@@ -590,10 +592,13 @@ final class StyleTests: XCTestCase {
                 CFRange(location: 0, length: 2)
             )
             let run = try XCTUnwrap(try XCTUnwrap((CTLineGetGlyphRuns(line) as? [CTRun])?.first))
+            // Core Foundation 的 CTParagraphStyle 不支持 Swift 条件类型转换。
+            // swiftformat:disable noForceUnwrapInTests
             let paragraph =
                 try XCTUnwrap(
                     (CTRunGetAttributes(run) as NSDictionary)[kCTParagraphStyleAttributeName]
                 ) as! CTParagraphStyle
+            // swiftformat:enable noForceUnwrapInTests
             for spec: CTParagraphStyleSpecifier in [
                 .lineSpacingAdjustment,
                 .paragraphSpacing,

@@ -72,8 +72,10 @@ final class AttachmentDrawingTests: XCTestCase {
                     let y = Int(rect.minY + rect.height * vertical)
                     let offset = y * actual.stride + x * 4
                     let expectedOffset = y * expected.stride + x * 4
-                    let actualColor = try XCTUnwrap((0 ..< 3)
-                        .max { actual.bytes[offset + $0] < actual.bytes[offset + $1] })
+                    let actualColor = try XCTUnwrap(
+                        (0 ..< 3)
+                            .max { actual.bytes[offset + $0] < actual.bytes[offset + $1] }
+                    )
                     let expectedColor = try XCTUnwrap((0 ..< 3).max {
                         expected.bytes[expectedOffset + $0] < expected.bytes[expectedOffset + $1]
                     })

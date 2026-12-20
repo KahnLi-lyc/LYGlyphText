@@ -2,8 +2,8 @@
 set -euo pipefail
 
 project_root="$(cd "$(dirname "$0")/.." && pwd)"
-version="0.59.1"
-expected_commit="22a472ced4c621a0e41b982a6f32dec868d09392"
+version="0.64.8"
+expected_commit="907437ed88aae927eb2c29b9aeeeb203b5ae40ef"
 tool_root="${LYGLYPHTEXT_BUILD_ROOT:-$project_root/.build}/tools/swiftformat/$version"
 source_dir="$tool_root/source"
 build_dir="$tool_root/build"
@@ -26,7 +26,7 @@ else
     binary="${LYGLYPHTEXT_SWIFTFORMAT:-$cached_binary}"
 fi
 
-[[ -x "$binary" ]] || { echo 'SwiftFormat 0.59.1 unavailable. Run scripts/swiftformat.sh --bootstrap or set LYGLYPHTEXT_SWIFTFORMAT.' >&2; exit 2; }
+[[ -x "$binary" ]] || { echo 'SwiftFormat 0.64.8 unavailable. Run scripts/swiftformat.sh --bootstrap or set LYGLYPHTEXT_SWIFTFORMAT.' >&2; exit 2; }
 actual_version="$("$binary" --version)"
 [[ "$actual_version" == "$version" ]] || { echo "SwiftFormat version mismatch: expected $version, got $actual_version" >&2; exit 2; }
 

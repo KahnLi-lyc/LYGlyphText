@@ -143,7 +143,7 @@ struct PressedTextDrawing {
             return
         }
         let ordered = sourceActions.sorted { $0.action.range.location < $1.action.range.location }
-        /// 源动作不重叠；一次源 cell 遍历通过二分定位 ordinal，避免每动作扫描全文。
+        // 源动作不重叠；一次源 cell 遍历通过二分定位 ordinal，避免每动作扫描全文。
         func owner(_ range: NSRange) -> Int? {
             var low = 0, high = ordered.count
             while low < high {
@@ -263,8 +263,7 @@ struct PressedTextDrawing {
                 return SourcePaintPlan.Member(
                     color: member.color,
                     group: 0,
-                    rects:
-                    member.verticalIntervals(scale: decorations?.scale ?? 1).map { band in
+                    rects: member.verticalIntervals(scale: decorations?.scale ?? 1).map { band in
                         CGRect(
                             x: left,
                             y: band.lowerBound - 1,

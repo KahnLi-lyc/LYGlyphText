@@ -1101,10 +1101,10 @@ final class PressedDrawingTests: XCTestCase {
         ]), width: 240, lines: 2)
         let line = try XCTUnwrap(value.lines.last)
         let token = try XCTUnwrap(line.truncationTokenRange)
-        let tokenRuns = (CTLineGetGlyphRuns(line.text) as! [CTRun]).filter { run in
+        let tokenRuns = try XCTUnwrap((CTLineGetGlyphRuns(line.text) as? [CTRun])?.filter { run in
             let range = CTRunGetStringRange(run)
             return NSIntersectionRange(NSRange(location: range.location, length: range.length), token).length > 0
-        }
+        })
         XCTAssertFalse(tokenRuns.isEmpty)
         for run in tokenRuns {
             let range = CTRunGetStringRange(run)

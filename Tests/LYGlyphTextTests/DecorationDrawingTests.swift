@@ -87,8 +87,10 @@ final class DecorationDrawingTests: XCTestCase {
             let doc = try document("   ", [.backgroundColor: UIColor.red.withAlphaComponent(alpha)])
             let value = layout(doc)
             let pixels = try render { value.draw(in: $0) }
-            let rect = try XCTUnwrap(value.visibleTextFragments(in: NSRange(location: 0, length: 3), source: doc.string)
-                .first).rect
+            let rect = try XCTUnwrap(
+                value.visibleTextFragments(in: NSRange(location: 0, length: 3), source: doc.string)
+                    .first
+            ).rect
             let color = pixels.color(Int(rect.midX), Int(rect.midY))
             XCTAssertEqual(color[0], 255, accuracy: 3)
             XCTAssertEqual(Int(color[1]), alpha == 1 ? 0 : 128, accuracy: 4)
@@ -103,8 +105,10 @@ final class DecorationDrawingTests: XCTestCase {
         ])
         let value = layout(doc)
         let pixels = try render { value.draw(in: $0) }
-        let piece = try XCTUnwrap(value.visibleTextFragments(in: NSRange(location: 0, length: 4), source: doc.string)
-            .first?.runs.first)
+        let piece = try XCTUnwrap(
+            value.visibleTextFragments(in: NSRange(location: 0, length: 4), source: doc.string)
+                .first?.runs.first
+        )
         let y = piece.baseline.y - CTFontGetXHeight(piece.font) / 2
         XCTAssertGreaterThan(pixels.redCount(in: CGRect(x: piece.rect.minX + 2, y: y - 2, width: 15, height: 4)), 8)
     }
@@ -409,8 +413,10 @@ final class DecorationDrawingTests: XCTestCase {
         XCTAssertEqual(Int(color[1]), 128, accuracy: 4)
         XCTAssertEqual(Int(color[2]), 128, accuracy: 4)
         let runs = try XCTUnwrap(try CTLineGetGlyphRuns(XCTUnwrap(value.lines.first).text) as? [CTRun])
-        XCTAssertTrue(runs
-            .allSatisfy { (CTRunGetAttributes($0) as NSDictionary)[kCTBackgroundColorAttributeName] == nil })
+        XCTAssertTrue(
+            runs
+                .allSatisfy { (CTRunGetAttributes($0) as NSDictionary)[kCTBackgroundColorAttributeName] == nil }
+        )
     }
 
     func testTruncationExcludesHiddenDecorationsAndGeneratedTokenButKeepsRealEllipsis() throws {
@@ -776,11 +782,11 @@ final class DecorationDrawingTests: XCTestCase {
                 let line = try XCTUnwrap(value.lines.first)
                 XCTAssertEqual(line.baseline.y, try XCTUnwrap(original.lines.first).baseline.y, accuracy: 0.01)
                 XCTAssertEqual(piece.baseline.y, originalPiece.baseline.y - shift, accuracy: 0.01)
-                let decoratedRuns = (CTLineGetGlyphRuns(line.text) as! [CTRun]).filter {
+                let decoratedRuns = try XCTUnwrap((CTLineGetGlyphRuns(line.text) as? [CTRun])?.filter {
                     let range = CTRunGetStringRange($0)
                     return NSIntersectionRange(NSRange(location: range.location, length: range.length), decorated)
                         .length > 0
-                }
+                })
                 XCTAssertFalse(decoratedRuns.isEmpty)
                 for run in decoratedRuns {
                     let attributes = CTRunGetAttributes(run) as NSDictionary
@@ -867,8 +873,10 @@ final class DecorationDrawingTests: XCTestCase {
         let pixels = try render { value.draw(in: $0) }
         let center = piece.baseline.y - CTFontGetXHeight(piece.font) / 2
         let x = Int(piece.rect.midX)
-        let color = try XCTUnwrap((Int(center) - 3 ... Int(center) + 4).map { pixels.color(x, $0) }
-            .min { $0[1] < $1[1] })
+        let color = try XCTUnwrap(
+            (Int(center) - 3 ... Int(center) + 4).map { pixels.color(x, $0) }
+                .min { $0[1] < $1[1] }
+        )
         print("B4b quality strike red/blue/red RGBA=\(color)")
         XCTAssertEqual(Int(color[0]), 192, accuracy: 16)
         XCTAssertEqual(Int(color[1]), 32, accuracy: 16)
@@ -996,8 +1004,10 @@ final class DecorationDrawingTests: XCTestCase {
         XCTAssertEqual(middle.rect, last.rect)
         let pixels = try render { value.draw(in: $0) }
         let y = last.baseline.y - CTFontGetXHeight(last.font) / 2
-        let color = try XCTUnwrap((Int(y) - 3 ... Int(y) + 4).map { pixels.color(Int(last.rect.midX), $0) }
-            .min { $0[1] < $1[1] })
+        let color = try XCTUnwrap(
+            (Int(y) - 3 ... Int(y) + 4).map { pixels.color(Int(last.rect.midX), $0) }
+                .min { $0[1] < $1[1] }
+        )
         print("B4b quality synthetic final placement blue/red RGBA=\(color)")
         // 此区域没有第一段 red，应依次合成 blue / red；后来的 red 不能并回最早批次。
         XCTAssertEqual(Int(color[0]), 192, accuracy: 20)
