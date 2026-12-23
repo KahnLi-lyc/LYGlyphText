@@ -138,7 +138,7 @@ label.text = "Midnight Studio — a long title 🌈"
 label.font = .preferredFont(forTextStyle: .headline)
 label.adjustsFontForContentSizeCategory = true
 label.gradientStyle = .init(colors: [.systemPink, .systemPurple])
-label.marqueeConfiguration = .init(pointsPerSecond: 30, repeatSpacing: 16, fadeLength: 8)
+label.marqueeConfiguration = .init(pointsPerSecond: 30, repeatSpacing: 16, fadeLength: 8, repeatDelay: 1.5)
 
 // 开启颜色流动
 label.gradientStyle = .init(colors: [.systemPink, .systemPurple], motion: .flowing(duration: 2))
@@ -146,6 +146,8 @@ label.gradientStyle = .init(colors: [.systemPink, .systemPurple], motion: .flowi
 // 在系统开启「减弱动态效果」时停播。默认 true。
 label.respectsReduceMotion = true
 ```
+
+`repeatDelay` 指定每轮滚动前文字在阅读起点停留的秒数，首轮也会停留。上例停留 1.5 秒后以每秒 30 point 滚动，渐变在停留期间继续流动。默认值为 0，负数或非有限值按 0 处理，文字连续滚动。
 
 让 Auto Layout 或 frame 为跑马灯提供可用宽度。将 `gradientStyle` 设为 `nil` 或传入空色板可恢复普通文字颜色，单色配色使用静态纯色。将 `marqueeConfiguration` 设为 `nil` 可恢复静态显示。`.flowing(duration:)` 沿渐变轴平移色板，使用镜像配色连接相邻周期。暂停时保留渐变和滚动进度，列表可以在离屏和重新显示时调用 `pauseMotion()` 和 `resumeMotion()`，并在复用时调用 `prepareForReuse()`。系统要求减弱动态效果时保留静态内容，恢复播放时开始新的周期。
 

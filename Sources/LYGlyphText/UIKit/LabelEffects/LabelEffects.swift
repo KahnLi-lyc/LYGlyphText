@@ -104,6 +104,7 @@ final class LabelEffects: NSObject {
         let distance: CGFloat
         let speed: CGFloat
         let originX: CGFloat
+        let repeatDelay: TimeInterval
     }
 
     override init() {
@@ -470,20 +471,33 @@ final class LabelEffects: NSObject {
             return
         }
         let distance = (size.width + configuration.repeatSpacing) * (rtl ? -1 : 1)
-        let duration = abs(distance) / configuration.pointsPerSecond
-        guard duration.isFinite, duration > 0 else {
+        let travel = TimeInterval(abs(distance) / configuration.pointsPerSecond)
+        let delay = configuration.repeatDelay
+        let duration = travel + delay
+        guard duration.isFinite, travel > 0 else {
             stopScroll()
             return
         }
         let fraction = min(0.5, configuration.fadeLength / viewport.bounds.width)
         applyScrollGeometry(.init(distance: distance, fadeBounds: viewport.bounds, fraction: fraction))
 
-        let scroll = Scroll(distance: distance, speed: configuration.pointsPerSecond, originX: x)
+        let scroll = Scroll(distance: distance, speed: configuration.pointsPerSecond, originX: x, repeatDelay: delay)
         guard appliedScroll != scroll else { return }
         appliedScroll = scroll
-        let animation = CABasicAnimation(keyPath: "position.x")
-        animation.fromValue = x
-        animation.toValue = x - distance
+        let animation: CAPropertyAnimation
+        if delay > 0 {
+            // 把停留放进每轮位移动画，避免暂停渐变共用的图层时钟。
+            let keyframes = CAKeyframeAnimation(keyPath: "position.x")
+            keyframes.values = [x, x, x - distance]
+            keyframes.keyTimes = [0, NSNumber(value: delay / duration), 1]
+            keyframes.calculationMode = .linear
+            animation = keyframes
+        } else {
+            let continuous = CABasicAnimation(keyPath: "position.x")
+            continuous.fromValue = x
+            continuous.toValue = x - distance
+            animation = continuous
+        }
         animation.duration = duration
         animation.beginTime = content.convertTime(CACurrentMediaTime(), from: nil)
         animation.timingFunction = CAMediaTimingFunction(name: .linear)

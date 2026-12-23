@@ -6,6 +6,7 @@ C 批次（核心场景收口）：只补图文混排、高亮点击、长按复
 
 ### 新增
 
+- 普通和渐变跑马灯支持 `LYGlyphTextMarqueeConfiguration.repeatDelay`。每轮从阅读起点停留指定秒数后按原速度滚动，默认 0 秒。
 - 本地图片附件 `LYGlyphTextAttachment` 新增 `contentMode`（默认 `.scaleToFill`，保持原拉伸行为），语义与 UIImageView 相同，超出声明框的部分裁切，不改变排版。
 - `LYGlyphTextDocument(text:font:foregroundColor:)`：纯文本一行构造文档；文本含 U+FFFC 时与其他入口一样抛错。
 - 截断 token 支持文字与图片片段：`LYGlyphTextTruncationToken.Piece`、`pieces` 与 `init(pieces:...)`，可组合“…全文 + 图标”；头部、中间、尾部截断与预排版都适用，无障碍朗读文字片段与图片替代文本。

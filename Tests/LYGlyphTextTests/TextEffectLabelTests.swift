@@ -62,6 +62,74 @@ final class TextEffectLabelTests: XCTestCase {
         XCTAssertNil(label.effects.content.animation(forKey: "position.x"))
     }
 
+    func testRepeatDelayDefaultsToContinuousScrollingAndRejectsInvalidValues() {
+        XCTAssertEqual(LYGlyphTextMarqueeConfiguration().repeatDelay, 0)
+        for delay in [TimeInterval.nan, .infinity, -.infinity, -1, 0] {
+            XCTAssertEqual(LYGlyphTextMarqueeConfiguration(repeatDelay: delay), .init())
+        }
+    }
+
+    func testRepeatDelayHoldsTheReadingOriginWithoutChangingTravelSpeed() throws {
+        for direction in [UISemanticContentAttribute.forceLeftToRight, .forceRightToLeft] {
+            let label = LYGlyphTextMarqueeLabel(frame: CGRect(x: 0, y: 0, width: 90, height: 36))
+            label.semanticContentAttribute = direction
+            label.text = "A long label to measure scrolling"
+            label.marqueeConfiguration = .init(pointsPerSecond: 40, repeatSpacing: 20, repeatDelay: 1.5)
+            let effects = label.effects
+            effects.update(label: label, gradient: nil, marquee: label.marqueeConfiguration, motion: .running)
+            let animation = try XCTUnwrap(effects.content.animation(forKey: "position.x") as? CAKeyframeAnimation)
+            let origin = effects.content.position.x
+            let distance = effects.content.bounds.width + 20
+            let end = direction == .forceRightToLeft ? origin + distance : origin - distance
+            XCTAssertEqual(animation.values as? [CGFloat], [origin, origin, end])
+            XCTAssertEqual(animation.calculationMode, .linear)
+            XCTAssertEqual(animation.repeatCount, .infinity)
+            XCTAssertEqual(animation.duration, 1.5 + Double(distance) / 40, accuracy: 0.0001)
+            let times = try XCTUnwrap(animation.keyTimes)
+            XCTAssertEqual(times.count, 3)
+            XCTAssertEqual(times.first, 0)
+            XCTAssertEqual(times.last, 1)
+            let hold = try XCTUnwrap(times.dropFirst().first)
+            XCTAssertEqual(hold.doubleValue * animation.duration, 1.5, accuracy: 0.0001)
+            label.prepareForReuse()
+            XCTAssertNil(effects.content.animation(forKey: "position.x"))
+            XCTAssertEqual(label.marqueeConfiguration?.repeatDelay, 0)
+        }
+    }
+
+    func testChangingRepeatDelayOnlyReplacesScrollAndStableLayoutsKeepItsProgress() throws {
+        let label = LYGlyphTextGradientMarqueeLabel(frame: CGRect(x: 0, y: 0, width: 100, height: 36))
+        label.text = "A long title with flowing colors"
+        let style = LYGlyphTextGradientStyle(colors: [.red, .blue], motion: .flowing(duration: 2))
+        let effects = label.effects
+        func update(_ motion: LabelEffects.MotionState = .running) {
+            effects.update(label: label, gradient: style, marquee: label.marqueeConfiguration, motion: motion)
+        }
+        update()
+        let gradient = try XCTUnwrap(effects.gradientLayer.animation(forKey: GradientAnimation.key))
+        let continuous = try XCTUnwrap(effects.content.animation(forKey: "position.x") as? CABasicAnimation)
+        let installations = effects.animationInstallCount
+        label.marqueeConfiguration = .init(repeatDelay: 2)
+        update()
+        let delayed = try XCTUnwrap(effects.content.animation(forKey: "position.x") as? CAKeyframeAnimation)
+        XCTAssertEqual(delayed.duration, continuous.duration + 2, accuracy: 0.0001)
+        update()
+        label.pauseMotion()
+        update(.paused)
+        XCTAssertEqual(effects.content.speed, 0)
+        label.resumeMotion()
+        update()
+        XCTAssertEqual(effects.content.speed, 1)
+        XCTAssertEqual(effects.content.animation(forKey: "position.x")?.beginTime, delayed.beginTime)
+        XCTAssertEqual(effects.animationInstallCount, installations + 1)
+        label.marqueeConfiguration = .init()
+        update()
+        XCTAssertTrue(effects.content.animation(forKey: "position.x") is CABasicAnimation)
+        XCTAssertEqual(effects.gradientLayer.animation(forKey: GradientAnimation.key)?.beginTime, gradient.beginTime)
+        XCTAssertEqual(effects.animationInstallCount, installations + 2)
+        XCTAssertEqual(effects.rasterBuildCount, 1)
+    }
+
     func testFontSizeAdjustmentFallsBackToUILabelDrawing() {
         let label = LYGlyphTextGradientLabel(frame: CGRect(x: 0, y: 0, width: 110, height: 36))
         label.text = "A long label"
