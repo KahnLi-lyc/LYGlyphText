@@ -5,6 +5,43 @@ import XCTest
 
 @MainActor
 final class TextEffectsDemoBindingTests: XCTestCase {
+    func testSceneReactivationRepairsLostFlowAndHonorsManualPause() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let host = UIWindow(windowScene: scene)
+        let controller = UIViewController()
+        host.rootViewController = controller
+        host.isHidden = false
+        defer { host.isHidden = true }
+        let label = LYGlyphTextGradientLabel(frame: CGRect(x: 0, y: 0, width: 150, height: 40))
+        label.respectsReduceMotion = false
+        label.text = "Flow"
+        label.gradientStyle = .init(colors: [.red, .yellow, .red], motion: .flowing(duration: 4))
+        controller.view.addSubview(label)
+        label.layoutIfNeeded()
+        let effects = label.effects
+        let center = NotificationCenter.default
+        let key = GradientAnimation.key
+        XCTAssertNotNil(effects.gradientLayer.animation(forKey: key))
+        for manualPause in [false, true] {
+            center.post(name: UIScene.willDeactivateNotification, object: scene)
+            XCTAssertEqual(effects.content.speed, 0)
+            effects.gradientLayer.removeAnimation(forKey: key)
+            if manualPause { label.pauseMotion() }
+            label.layoutIfNeeded()
+            XCTAssertNil(effects.gradientLayer.animation(forKey: key))
+            center.post(name: UIScene.didActivateNotification, object: scene)
+            label.layoutIfNeeded()
+            if manualPause {
+                XCTAssertNil(effects.gradientLayer.animation(forKey: key))
+                label.resumeMotion()
+                label.layoutIfNeeded()
+            }
+            XCTAssertEqual(effects.content.speed, 1)
+            XCTAssertNotNil(effects.gradientLayer.animation(forKey: key))
+        }
+        XCTAssertEqual(effects.animationInstallCount, 3)
+    }
+
     func testChangingDemoPaletteAndMotionDoesNotRebindText() throws {
         let demo = TextEffectsDemoController()
         let host = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))

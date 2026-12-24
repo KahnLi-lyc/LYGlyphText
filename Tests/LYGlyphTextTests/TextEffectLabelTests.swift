@@ -359,6 +359,112 @@ final class TextEffectLabelTests: XCTestCase {
         XCTAssertEqual(ends[1] - ends[0], 1, accuracy: 0.001)
     }
 
+    func testMissingGradientRestartsAfterWindowReturnWithoutChangingStyle() throws {
+        let host = UIWindow(frame: CGRect(x: 0, y: 0, width: 240, height: 64))
+        let label = LYGlyphTextGradientLabel(frame: host.bounds)
+        host.addSubview(label)
+        label.respectsReduceMotion = false
+        label.text = "Flow"
+        label.gradientStyle = .init(colors: [.red, .yellow, .red], motion: .flowing(duration: 4))
+        label.layoutIfNeeded()
+        let effects = label.effects
+        let key = GradientAnimation.key
+        XCTAssertNotNil(effects.gradientLayer.animation(forKey: key))
+        let rasterCount = effects.rasterBuildCount
+        label.removeFromSuperview()
+        effects.gradientLayer.removeAnimation(forKey: key)
+        host.addSubview(label)
+        label.layoutIfNeeded()
+        let restored = try XCTUnwrap(effects.gradientLayer.animation(forKey: key))
+        XCTAssertEqual(restored.duration, 4)
+        label.setNeedsLayout()
+        label.layoutIfNeeded()
+        XCTAssertEqual(effects.gradientLayer.animation(forKey: key)?.beginTime, restored.beginTime)
+        XCTAssertEqual(effects.animationInstallCount, 2)
+        XCTAssertEqual(effects.rasterBuildCount, rasterCount)
+    }
+
+    func testOnlyMissingMotionRestartsWhenPlaybackIsAllowed() throws {
+        let host = UIWindow(frame: CGRect(x: 0, y: 0, width: 100, height: 36))
+        let label = LYGlyphTextGradientMarqueeLabel(frame: host.bounds)
+        host.addSubview(label)
+        label.respectsReduceMotion = false
+        label.text = "A display title long enough to scroll"
+        label.gradientStyle = .init(colors: [.red, .blue], motion: .flowing(duration: 2))
+        label.layoutIfNeeded()
+        let effects = label.effects
+        let key = GradientAnimation.key
+        let flow = try XCTUnwrap(effects.gradientLayer.animation(forKey: key))
+        label.pauseMotion()
+        effects.content.removeAnimation(forKey: "position.x")
+        label.layoutIfNeeded()
+        XCTAssertNil(effects.content.animation(forKey: "position.x"))
+        label.resumeMotion()
+        label.layoutIfNeeded()
+        let scroll = try XCTUnwrap(effects.content.animation(forKey: "position.x"))
+        XCTAssertEqual(effects.gradientLayer.animation(forKey: key)?.beginTime, flow.beginTime)
+        label.isHidden = true
+        effects.gradientLayer.removeAnimation(forKey: key)
+        label.layoutIfNeeded()
+        XCTAssertNil(effects.gradientLayer.animation(forKey: key))
+        label.isHidden = false
+        label.layoutIfNeeded()
+        XCTAssertNotNil(effects.gradientLayer.animation(forKey: key))
+        XCTAssertEqual(effects.content.animation(forKey: "position.x")?.beginTime, scroll.beginTime)
+        XCTAssertEqual(effects.animationInstallCount, 4)
+        label.prepareForReuse()
+        label.layoutIfNeeded()
+        XCTAssertNil(effects.gradientLayer.animation(forKey: key))
+        XCTAssertNil(effects.content.animation(forKey: "position.x"))
+    }
+
+    func testMissingAnimationsStayStoppedUntilSystemAndUserAllowMotion() {
+        let host = UIWindow(frame: CGRect(x: 0, y: 0, width: 100, height: 36))
+        let label = LYGlyphTextGradientMarqueeLabel(frame: host.bounds)
+        host.addSubview(label)
+        label.respectsReduceMotion = false
+        label.text = "A very long title for the marquee"
+        let style = LYGlyphTextGradientStyle(colors: [.red, .blue], motion: .flowing(duration: 2))
+        label.gradientStyle = style
+        label.layoutIfNeeded()
+        let effects = label.effects
+        let key = GradientAnimation.key
+        func verifyMotion(_ expected: Bool, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertEqual(effects.gradientLayer.animation(forKey: key) != nil, expected, file: file, line: line)
+            XCTAssertEqual(effects.content.animation(forKey: "position.x") != nil, expected, file: file, line: line)
+        }
+        verifyMotion(true)
+        for _ in 0 ..< 3 {
+            label.removeFromSuperview()
+            label.pauseMotion()
+            effects.gradientLayer.removeAllAnimations()
+            effects.content.removeAllAnimations()
+            host.addSubview(label)
+            label.layoutIfNeeded()
+            verifyMotion(false)
+            label.resumeMotion()
+            label.layoutIfNeeded()
+            verifyMotion(true)
+        }
+        effects.update(label: label, gradient: style, marquee: label.marqueeConfiguration, motion: .disabled)
+        verifyMotion(false)
+        XCTAssertNotNil(effects.gradientLayer.colors)
+        label.setNeedsLayout()
+        label.layoutIfNeeded()
+        verifyMotion(true)
+        label.text = ""
+        label.layoutIfNeeded()
+        verifyMotion(false)
+        label.text = "Hi"
+        label.gradientStyle = .init(colors: [.red, .blue])
+        label.layoutIfNeeded()
+        verifyMotion(false)
+        label.gradientStyle = style
+        label.layoutIfNeeded()
+        XCTAssertNotNil(effects.gradientLayer.animation(forKey: key))
+        XCTAssertNil(effects.content.animation(forKey: "position.x"))
+    }
+
     func testWindowDetachFreezesAndReuseClearsLayerState() {
         let label = LYGlyphTextGradientMarqueeLabel(frame: CGRect(x: 0, y: 0, width: 110, height: 36))
         let host = UIWindow(frame: CGRect(x: 0, y: 0, width: 220, height: 120))

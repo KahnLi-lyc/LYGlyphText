@@ -416,7 +416,10 @@ final class LabelEffects: NSObject {
     ) {
         let motionSize: CGSize? = if case .flowing = style?.motion, animates { content.bounds.size } else { nil }
         let request = GradientRequest(style: style, traits: traits, motionSize: motionSize)
-        guard request != gradientRequest else { return }
+        // 离屏期间动画可能已被移除。仅在允许播放时修复缺失的时间线，保留另一条动画的进度。
+        let needsAnimation = content.speed != 0 && appliedGradient?.motion != nil &&
+            gradientLayer.animation(forKey: GradientAnimation.key) == nil
+        guard request != gradientRequest || needsAnimation else { return }
         gradientRequest = request
         let gradient = style.map { style in
             if palette?.colors != style.colors || palette?.traits != traits {
@@ -440,7 +443,7 @@ final class LabelEffects: NSObject {
                 start: style.startPoint, end: style.endPoint, motion: motion
             )
         }
-        guard appliedGradient != gradient else { return }
+        guard appliedGradient != gradient || needsAnimation else { return }
         appliedGradient = gradient
         gradientLayer.removeAnimation(forKey: GradientAnimation.key)
         layerUpdateCount += 1
@@ -482,7 +485,8 @@ final class LabelEffects: NSObject {
         applyScrollGeometry(.init(distance: distance, fadeBounds: viewport.bounds, fraction: fraction))
 
         let scroll = Scroll(distance: distance, speed: configuration.pointsPerSecond, originX: x, repeatDelay: delay)
-        guard appliedScroll != scroll else { return }
+        guard appliedScroll != scroll || (content.speed != 0 && content.animation(forKey: "position.x") == nil)
+        else { return }
         appliedScroll = scroll
         let animation: CAPropertyAnimation
         if delay > 0 {
